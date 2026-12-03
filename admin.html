@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f766e">
+<title>OfficeCheck Admin</title>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14201d;--muted:#5d6b67;--line:#dfe6e3;--brand:#0f766e;--ok:#15803d;--warn:#b45309;--bad:#b91c1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--brand);color:#fff;padding:12px 16px}
+header .row{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:1100px;margin:auto;flex-wrap:wrap}
+header b{font-size:17px}
+header select{width:auto;padding:6px 8px;border-radius:8px;border:0;font:inherit}
+header button{background:none;color:#fff;border:1px solid rgba(255,255,255,.5);padding:6px 10px;width:auto;font-weight:500}
+main{max-width:1100px;margin:auto;padding:14px}
+nav{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto}
+nav button{background:#fff;color:var(--ink);border:1px solid var(--line);width:auto;padding:9px 14px;white-space:nowrap}
+nav button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 10px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:11px 14px;cursor:pointer}
+.btn{background:var(--brand);color:#fff}
+.ghost{background:#fff;color:var(--brand);border:1px solid var(--line)}
+.danger{background:#fff;color:var(--bad);border:1px solid #f3c4c4}
+button:disabled{opacity:.55}
+.muted{color:var(--muted);font-size:13px}
+.msg{padding:10px 12px;border-radius:9px;margin:10px 0 0}
+.msg.ok{background:#ecfdf3;color:var(--ok)}.msg.err{background:#fef2f2;color:var(--bad)}.msg.info{background:#f0f9ff;color:#075985}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tblwrap{overflow-x:auto}
+.tbl th,.tbl td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.tbl th{font-size:12px;color:var(--muted);font-weight:600;background:#fafbfb;position:sticky;top:0}
+.tbl td.n,.tbl th.n{text-align:right}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:99px}
+.t-ontime{background:#ecfdf3;color:var(--ok)}.t-late{background:#fff7ed;color:var(--warn)}.t-early{background:#fef2f2;color:var(--bad)}.t-off{background:#eef2ff;color:#3730a3}.t-nc,.t-x{background:#f1f5f9;color:#475569}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.days label{display:flex;align-items:center;gap:4px;margin:0;color:var(--ink);font-size:14px;border:1px solid var(--line);border-radius:99px;padding:5px 10px}
+.days input{width:auto}
+.check{display:flex;align-items:center;gap:8px;margin:10px 0 0;color:var(--ink);font-size:14px}
+.check input{width:auto}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.bar>*{width:auto}
+.hidden{display:none!important}
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;z-index:9;padding:14px}
+.dialog{background:#fff;border-radius:14px;max-width:520px;width:100%;max-height:92vh;overflow:auto;padding:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:14px}
+.kpis div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.kpis b{display:block;font-size:24px}
+.kpis span{font-size:12px;color:var(--muted)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;word-break:break-all;background:var(--bg);padding:8px;border-radius:8px}
+</style>
+</head>
+<body>
+<header><div class="row"><b>OfficeCheck Admin</b><div style="display:flex;gap:8px;align-items:center"><select id="orgSel" class="hidden"></select><button id="logout" class="hidden">Sign out</button></div></div></header>
+<main>
+  <section id="login" class="card hidden" style="max-width:420px;margin:30px auto">
+    <h2>Admin sign in</h2>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+    <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
+    <div style="height:12px"></div>
+    <button class="btn" id="loginBtn" style="width:100%">Sign in</button>
+    <div id="loginMsg"></div>
+  </section>
+
+  <section id="app" class="hidden">
+    <nav>
+      <button data-tab="today" class="on">Today</button>
+      <button data-tab="report">Monthly report</button>
+      <button data-tab="staff">Staff</button>
+      <button data-tab="settings">Settings</button>
+    </nav>
+
+    <div data-pane="today">
+      <div class="kpis" id="todayKpis"></div>
+      <div class="card"><h2>In the office now</h2><div class="tblwrap"><table class="tbl" id="inTbl"></table></div></div>
+      <div class="card" id="onVisitCard"><h2>Out on a visit</h2><div class="tblwrap"><table class="tbl" id="visTbl"></table></div></div>
+      <div class="card"><h2>Not checked in today</h2><p id="notIn" class="muted"></p></div>
+      <button class="ghost" id="refresh">Refresh</button>
+    </div>
+
+    <div data-pane="report" class="hidden">
+      <div class="card">
+        <div class="bar">
+          <div><label for="month">Month</label><input id="month" type="month"></div>
+          <button class="btn" id="loadMonth">Show</button>
+          <button class="ghost" id="csvSum" disabled>Download summary (CSV)</button>
+          <button class="ghost" id="csvAtt" disabled>Download all records (CSV)</button>
+          <button class="ghost hidden" id="csvVis" disabled>Download visits (CSV)</button>
+        </div>
+        <div id="repMsg"></div>
+      </div>
+      <div class="card"><h2>Summary</h2><div class="tblwrap"><table class="tbl" id="sumTbl"></table></div>
+        <p class="muted">Late counts start after each person's grace minutes. "Days" excludes off-day duty.</p></div>
+      <div class="card"><h2>Office records</h2><div class="tblwrap" style="max-height:480px"><table class="tbl" id="attTbl"></table></div></div>
+      <div class="card" id="visRepCard"><h2>Field visits</h2><div class="tblwrap" style="max-height:480px"><table class="tbl" id="visRepTbl"></table></div></div>
+    </div>
+
+    <div data-pane="staff" class="hidden">
+      <div class="card">
+        <div class="bar" style="justify-content:space-between"><h2 style="margin:0">Staff</h2><button class="btn" id="addEmp">Add staff</button></div>
+        <div class="tblwrap" style="margin-top:10px"><table class="tbl" id="empTbl"></table></div>
+      </div>
+      <div class="card"><h2>Staff link</h2><p class="muted">Share this link with your staff. Send each person their PIN privately.</p><div class="mono" id="staffLink"></div>
+        <div style="height:8px"></div><button class="ghost" id="copyLink">Copy link</button></div>
+    </div>
+
+    <div data-pane="settings" class="hidden">
+      <div class="card">
+        <h2>Office</h2>
+        <div class="g2">
+          <div><label>Office name</label><input id="s_name" maxlength="100"></div>
+          <div><label>Time zone</label><input id="s_tz" placeholder="Asia/Dhaka"></div>
+          <div><label>Office latitude</label><input id="s_lat" inputmode="decimal"></div>
+          <div><label>Office longitude</label><input id="s_lng" inputmode="decimal"></div>
+          <div><label>Allowed distance from office (metres)</label><input id="s_radius" type="number" min="30" max="5000"></div>
+          <div><label>Keep location details for (months)</label><input id="s_keep" type="number" min="1" max="120"></div>
+        </div>
+        <button class="ghost" id="useHere" style="margin-top:10px">Use my current location as the office</button>
+        <label class="check"><input type="checkbox" id="s_req"> Location is required</label>
+        <label class="check"><input type="checkbox" id="s_noloc"> Allow "continue without location" (marked for review)</label>
+        <h2 style="margin-top:18px">Field visits</h2>
+        <label class="check"><input type="checkbox" id="s_fv"> Turn on field visits</label>
+        <div class="g2">
+          <div><label>Work-done choices (comma separated)</label><input id="s_tasks" placeholder="Delivery, Meeting, Installation"></div>
+          <div><label>Maximum travel allowance</label><input id="s_ta" type="number" min="0" max="100000"></div>
+        </div>
+        <div style="height:14px"></div>
+        <button class="btn" id="saveOrg">Save settings</button>
+        <div id="setMsg"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="overlay hidden" id="empDlg"><div class="dialog">
+  <h2 id="empDlgTitle">Staff</h2>
+  <label>Full name *</label><input id="e_name" maxlength="80">
+  <label>Designation</label><input id="e_desig" maxlength="80">
+  <div class="g2">
+    <div><label>Duty start</label><input id="e_start" type="time"></div>
+    <div><label>Duty end</label><input id="e_end" type="time"></div>
+  </div>
+  <label>Grace minutes</label><input id="e_grace" type="number" min="0" max="240">
+  <label>Off days</label><div class="days" id="e_off"></div>
+  <label class="check"><input type="checkbox" id="e_active"> Active (shown in the staff list)</label>
+  <div id="pinBox">
+    <label>New 6-digit PIN</label>
+    <div class="bar"><input id="e_pin" inputmode="numeric" maxlength="6" style="width:140px;letter-spacing:.3em"><button class="ghost" id="genPin">Generate</button><button class="ghost" id="setPin">Set PIN</button></div>
+    <p class="muted">Setting a new PIN also unlocks the person if they are locked out. PINs are stored encrypted and cannot be shown again, so note it before sending.</p>
+  </div>
+  <div id="empMsg"></div>
+  <div class="bar" style="margin-top:14px;justify-content:flex-end"><button class="ghost" id="empCancel">Close</button><button class="btn" id="empSave">Save</button></div>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const C = window.OFFICECHECK;
+const sb = supabase.createClient(C.url, C.key);
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
+const msg = (id, text, kind) => { $(id).innerHTML = text ? `<div class="msg ${kind||'info'}">${esc(text)}</div>` : ''; };
+let ORGS = [], ORG = null, DATA = null, REP = null, EDIT = null;
+
+async function rpc(fn, args) {
+  const { data, error } = await sb.rpc(fn, args || {});
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+async function start() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { show('login', true); return; }
+  try { ORGS = await rpc('admin_my_orgs'); } catch (e) { show('login', true); msg('loginMsg', e.message, 'err'); return; }
+  if (!ORGS.length) { show('login', true); msg('loginMsg', 'This account is not an admin of any office yet. Contact OfficeCheck support.', 'err'); show('logout', true); return; }
+  show('login', false); show('app', true); show('logout', true);
+  $('orgSel').innerHTML = ORGS.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('');
+  show('orgSel', ORGS.length > 1);
+  const last = localStorage.getItem('oc_admin_org');
+  if (last && ORGS.some(o => o.id === last)) $('orgSel').value = last;
+  await pickOrg();
+}
+
+async function pickOrg() {
+  ORG = ORGS.find(o => o.id === $('orgSel').value) || ORGS[0];
+  localStorage.setItem('oc_admin_org', ORG.id);
+  DATA = await rpc('admin_get_org', { p_org: ORG.id });
+  fillSettings(); renderStaff(); loadToday();
+  const n = new Date(); $('month').value = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
+  REP = null; ['csvSum','csvAtt','csvVis'].forEach(id => $(id).disabled = true);
+}
+$('orgSel').onchange = pickOrg;
+
+$('loginBtn').onclick = async () => {
+  $('loginBtn').disabled = true; msg('loginMsg', 'Signing in…');
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
+  $('loginBtn').disabled = false;
+  if (error) return msg('loginMsg', 'Email or password is wrong.', 'err');
+  $('pw').value = ''; msg('loginMsg', ''); start();
+};
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
+$('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== b.dataset.tab));
+  if (b.dataset.tab === 'today') loadToday();
+});
+
+const kindTag = r => {
+  let t = '';
+  if (r.status === 'no_checkout') t += '<span class="tag t-nc">No check-out</span> ';
+  if (r.kind === 'off') t += '<span class="tag t-off">Off-day duty</span> ';
+  else if (r.kind === 'late') t += `<span class="tag t-late">Late ${r.late}m</span> `;
+  else if (r.kind === 'ontime') t += '<span class="tag t-ontime">On time</span> ';
+  if (r.early > 0) t += `<span class="tag t-early">Early ${r.early}m</span>`;
+  return t;
+};
+const table = (id, head, rows, empty) => {
+  $(id).innerHTML = `<thead><tr>${head.map(h => `<th class="${h[1] || ''}">${h[0]}</th>`).join('')}</tr></thead><tbody>${
+    rows.length ? rows.join('') : `<tr><td colspan="${head.length}" class="muted">${empty || 'Nothing yet.'}</td></tr>`}</tbody>`;
+};
+
+// ---- today ----
+async function loadToday() {
+  if (!ORG) return;
+  try {
+    const t = await rpc('admin_today', { p_org: ORG.id });
+    $('todayKpis').innerHTML = [['In office', t.in_office.length], ['Late today', t.in_office.filter(x => x.kind === 'late').length],
+      ['On a visit', t.on_visit.length], ['Not checked in', t.not_in.length]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
+    table('inTbl', [['Name'], ['Since'], ['']], t.in_office.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.since)}</td><td>${kindTag(r)}${r.no_location ? ' <span class="tag t-x">No location</span>' : ''}</td></tr>`), 'Nobody is checked in.');
+    show('onVisitCard', DATA.org.field_visits_enabled);
+    const stl = { left_office: 'On the way', arrived: 'At site', left_site: 'Coming back' };
+    table('visTbl', [['Name'], ['Client'], ['Area'], ['Status'], ['Left office']], t.on_visit.map(r =>
+      `<tr><td>${esc(r.name)}</td><td>${esc(r.client_ref)}${r.client_name ? ' · ' + esc(r.client_name) : ''}</td><td>${esc(r.client_area)}</td><td>${stl[r.status]}</td><td>${esc(r.since)}</td></tr>`), 'Nobody is out.');
+    $('notIn').textContent = t.not_in.length ? t.not_in.join(', ') : 'Everyone on duty today has checked in.';
+  } catch (e) { $('todayKpis').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+$('refresh').onclick = loadToday;
+
+// ---- report ----
+$('loadMonth').onclick = async () => {
+  msg('repMsg', 'Loading…');
+  try {
+    REP = await rpc('admin_month', { p_org: ORG.id, p_month: $('month').value });
+    msg('repMsg', '');
+    table('sumTbl', [['Name'], ['Days', 'n'], ['On time', 'n'], ['Late', 'n'], ['Late min', 'n'], ['Left early', 'n'], ['Early min', 'n'], ['Off-day duty', 'n'], ['Hours', 'n'], ['No location', 'n'], ['Visits', 'n'], ['TA', 'n']],
+      REP.summary.map(s => `<tr><td>${esc(s.name)}${s.duty_set ? '' : ' <span class="tag t-x">no duty hours</span>'}</td><td class="n">${s.days}</td><td class="n">${s.on_time}</td><td class="n">${s.late}</td><td class="n">${s.late_mins}</td><td class="n">${s.early}</td><td class="n">${s.early_mins}</td><td class="n">${s.off_duty}</td><td class="n">${s.hours}</td><td class="n">${s.no_location}</td><td class="n">${s.visits}</td><td class="n">${s.ta}</td></tr>`));
+    table('attTbl', [['Date'], ['Name'], ['In'], ['Out'], ['Hours', 'n'], ['Status'], ['Location']],
+      REP.attendance.map(r => `<tr><td>${r.date} ${r.day}</td><td>${esc(r.name)}</td><td>${r.in}</td><td>${r.out || '—'}</td><td class="n">${r.hours ?? ''}</td><td>${kindTag(r)}</td><td>${(r.in_location === 'NO LOCATION' || r.out_location === 'NO LOCATION') ? '<span class="tag t-late">Review: no location</span>' : ''}</td></tr>`));
+    show('visRepCard', REP.visits.length || DATA.org.field_visits_enabled); show('csvVis', REP.visits.length || DATA.org.field_visits_enabled);
+    table('visRepTbl', [['Date'], ['Name'], ['Client'], ['Area'], ['Left'], ['Arrived'], ['Left site'], ['Back'], ['Min', 'n'], ['Work'], ['TA', 'n']],
+      REP.visits.map(v => `<tr><td>${v.date}</td><td>${esc(v.name)}</td><td>${esc(v.client_ref)}${v.client_name ? ' · ' + esc(v.client_name) : ''}</td><td>${esc(v.client_area)}</td><td>${v.left_office}</td><td>${v.arrived}</td><td>${v.left_site}</td><td>${v.back || (v.status === 'incomplete' ? 'not finished' : '…')}</td><td class="n">${v.total_min ?? ''}</td><td>${esc(v.work_done)}</td><td class="n">${v.ta ?? ''}</td></tr>`));
+    ['csvSum','csvAtt','csvVis'].forEach(id => $(id).disabled = false);
+  } catch (e) { msg('repMsg', e.message, 'err'); }
+};
+
+function csv(name, head, rows) {
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const text = '﻿' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+const slug = () => `${ORG.code}-${REP.month}`;
+const kindText = r => [r.status === 'no_checkout' ? 'No check-out' : '', r.kind === 'off' ? 'Off-day duty' : r.kind === 'late' ? 'Late' : r.kind === 'ontime' ? 'On time' : '', r.early > 0 ? 'Left early' : ''].filter(Boolean).join('; ');
+$('csvSum').onclick = () => csv(`${slug()}-summary.csv`,
+  ['Name','Designation','Days','On time','Late','Late minutes','Left early','Early minutes','Off-day duty','Hours','No location','Visits','Travel allowance'],
+  REP.summary.map(s => [s.name, s.designation, s.days, s.on_time, s.late, s.late_mins, s.early, s.early_mins, s.off_duty, s.hours, s.no_location, s.visits, s.ta]));
+$('csvAtt').onclick = () => csv(`${slug()}-records.csv`,
+  ['Date','Day','Name','Check in','Check out','Hours','Status','Late minutes','Early minutes','Check-in location','Check-out location'],
+  REP.attendance.map(r => [r.date, r.day, r.name, r.in, r.out, r.hours, kindText(r), r.late || '', r.early || '', r.in_location, r.out_location]));
+$('csvVis').onclick = () => csv(`${slug()}-visits.csv`,
+  ['Date','Name','Client ID','Client name','Client phone','Area','Status','Left office','Arrived','Left site','Back','Minutes on site','Total minutes','Work done','Notes','Travel allowance','No location'],
+  REP.visits.map(v => [v.date, v.name, v.client_ref, v.client_name, v.client_contact, v.client_area, v.status, v.left_office, v.arrived, v.left_site, v.back, v.on_site_min, v.total_min, v.work_done, v.notes, v.ta, v.no_location ? 'Yes' : '']));
+
+// ---- staff ----
+function renderStaff() {
+  const fmt = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  table('empTbl', [['Name'], ['Designation'], ['Duty'], ['Off days'], ['PIN'], ['']], DATA.employees.map(e =>
+    `<tr style="${e.active ? '' : 'opacity:.55'}"><td>${esc(e.name)}${e.active ? '' : ' (inactive)'}</td><td>${esc(e.designation)}</td><td>${e.duty_start ? fmt(e.duty_start) + ' – ' + fmt(e.duty_end) : '<span class="muted">not set</span>'}</td><td>${e.off_days.map(d => DAYS[d]).join(', ')}</td><td>${e.locked ? '<span class="tag t-early">Locked</span>' : e.pin_set ? 'Set' : '<span class="tag t-late">Not set</span>'}</td><td><button class="ghost" data-edit="${e.id}">Edit</button></td></tr>`), 'Add your first staff member.');
+  $('empTbl').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEmp(DATA.employees.find(e => e.id === b.dataset.edit)));
+  $('staffLink').textContent = new URL('./?org=' + ORG.code, location.href).href;
+}
+$('copyLink').onclick = () => navigator.clipboard.writeText($('staffLink').textContent).then(() => { $('copyLink').textContent = 'Copied'; setTimeout(() => $('copyLink').textContent = 'Copy link', 1500); });
+$('e_off').innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" value="${i}">${d}</label>`).join('');
+
+function openEmp(e) {
+  EDIT = e || null;
+  $('empDlgTitle').textContent = e ? 'Edit staff' : 'Add staff';
+  $('e_name').value = e ? e.name : ''; $('e_desig').value = e ? (e.designation || '') : '';
+  $('e_start').value = e ? e.duty_start : ''; $('e_end').value = e ? e.duty_end : '';
+  $('e_grace').value = e ? e.grace_minutes : 15; $('e_active').checked = e ? e.active : true;
+  $('e_off').querySelectorAll('input').forEach(c => c.checked = !!e && e.off_days.includes(+c.value));
+  $('e_pin').value = ''; show('pinBox', !!e); msg('empMsg', e ? '' : 'Save first, then set the PIN.');
+  show('empDlg', true);
+}
+$('addEmp').onclick = () => openEmp(null);
+$('empCancel').onclick = () => show('empDlg', false);
+$('empSave').onclick = async () => {
+  const d = { name: $('e_name').value.trim(), designation: $('e_desig').value.trim(), duty_start: $('e_start').value, duty_end: $('e_end').value,
+    grace_minutes: +$('e_grace').value || 0, active: $('e_active').checked,
+    off_days: [...$('e_off').querySelectorAll('input:checked')].map(c => +c.value) };
+  if (d.name.length < 2) return msg('empMsg', 'Enter the full name.', 'err');
+  if (!!d.duty_start !== !!d.duty_end) return msg('empMsg', 'Enter both duty start and end, or leave both empty.', 'err');
+  try {
+    DATA = await rpc('admin_save_employee', { p_org: ORG.id, p_emp: EDIT ? EDIT.id : null, d });
+    renderStaff();
+    if (!EDIT) { openEmp(DATA.employees.find(e => e.name.toLowerCase() === d.name.toLowerCase())); msg('empMsg', 'Saved. Now set a PIN.', 'ok'); }
+    else { EDIT = DATA.employees.find(e => e.id === EDIT.id); msg('empMsg', 'Saved.', 'ok'); }
+  } catch (e) { msg('empMsg', e.message, 'err'); }
+};
+$('genPin').onclick = () => {
+  const bad = /^(\d)\1{5}$|^(123456|654321|012345|123123)$/; let p;
+  do { const a = new Uint32Array(1); crypto.getRandomValues(a); p = String(a[0] % 1000000).padStart(6, '0'); } while (bad.test(p));
+  $('e_pin').value = p;
+};
+$('setPin').onclick = async () => {
+  const p = $('e_pin').value.trim();
+  if (!/^\d{6}$/.test(p)) return msg('empMsg', 'PIN must be exactly 6 digits.', 'err');
+  try {
+    await rpc('admin_set_pin', { p_org: ORG.id, p_emp: EDIT.id, p_pin: p });
+    DATA = await rpc('admin_get_org', { p_org: ORG.id }); renderStaff();
+    msg('empMsg', `PIN set for ${EDIT.name}: ${p}. Send it to them privately.`, 'ok');
+  } catch (e) { msg('empMsg', e.message, 'err'); }
+};
+
+// ---- settings ----
+function fillSettings() {
+  const o = DATA.org;
+  $('s_name').value = o.name; $('s_tz').value = o.timezone; $('s_lat').value = o.office_lat ?? ''; $('s_lng').value = o.office_lng ?? '';
+  $('s_radius').value = o.office_radius_m; $('s_keep').value = o.location_keep_months; $('s_req').checked = o.require_location;
+  $('s_noloc').checked = o.allow_no_location; $('s_fv').checked = o.field_visits_enabled; $('s_tasks').value = (o.visit_tasks || []).join(', '); $('s_ta').value = o.max_ta;
+}
+$('useHere').onclick = () => {
+  msg('setMsg', 'Getting your location… stand inside the office.');
+  navigator.geolocation.getCurrentPosition(p => {
+    $('s_lat').value = p.coords.latitude.toFixed(7); $('s_lng').value = p.coords.longitude.toFixed(7);
+    msg('setMsg', `Location filled (accuracy about ${Math.round(p.coords.accuracy)} m). Press Save settings.`, 'ok');
+  }, () => msg('setMsg', 'Could not get your location. Allow location for this site, or paste the numbers from Google Maps.', 'err'), { enableHighAccuracy: true, timeout: 15000 });
+};
+$('saveOrg').onclick = async () => {
+  const lat = $('s_lat').value.trim(), lng = $('s_lng').value.trim();
+  const s = { name: $('s_name').value.trim(), timezone: $('s_tz').value.trim() || 'Asia/Dhaka',
+    office_lat: lat === '' ? null : lat, office_lng: lng === '' ? null : lng,
+    office_radius_m: +$('s_radius').value || 150, location_keep_months: +$('s_keep').value || 12,
+    require_location: $('s_req').checked, allow_no_location: $('s_noloc').checked, field_visits_enabled: $('s_fv').checked,
+    visit_tasks: $('s_tasks').value.split(',').map(x => x.trim()).filter(Boolean), max_ta: +$('s_ta').value || 0 };
+  try {
+    DATA = await rpc('admin_save_org', { p_org: ORG.id, s });
+    ORG.name = DATA.org.name; fillSettings(); msg('setMsg', 'Settings saved.', 'ok');
+  } catch (e) { msg('setMsg', e.message.replace(/invalid input syntax.*/i, 'One of the numbers is not valid.'), 'err'); }
+};
+
+start();
+})();
+</script>
+</body>
+</html>

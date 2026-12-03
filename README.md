@@ -1,2 +1,24 @@
-# officecheck-web
-Simple staff attendance app for small offices: PIN check-in/out with location, field visit tracking, late and early reports, and an admin page with monthly CSV download. Built on Supabase.
+# OfficeCheck
+
+Simple staff attendance for small offices.
+
+- **Staff page** (`index.html?org=<office-code>`): pick your name, enter a 6-digit PIN, then Check In / Check Out. Location is checked against the office (default 150 m). Optional field visits: Leave office → Arrive at site → Leave site → Back at office, with work done and travel allowance.
+- **Admin page** (`admin.html`): who is in today, monthly summary (on time, late, left early, off-day duty, hours, visits), CSV downloads, staff and duty hours, PINs, office settings.
+
+No Google, Microsoft or email sign-in for staff. PINs are stored encrypted (bcrypt). Location is saved only when a button is tapped and erased automatically after the period set by the office (default 12 months).
+
+## How it works
+
+- Front end: static HTML on GitHub Pages, using `supabase-js`.
+- Back end: Supabase Postgres. All tables are locked with row-level security and no policies; the pages can only call the functions in `sql/001_officecheck.sql`, which check the staff PIN or the admin login.
+- `config.js` holds only the public project URL and publishable key. **Never put the service_role / secret key in this repository.**
+
+## Set up a new client office
+
+1. Supabase → Authentication → Users → Add user: the client admin's email and a password.
+2. Supabase → SQL editor:
+   ```sql
+   select oc_create_org('client-code', 'Client Name', 'admin@client.com');
+   ```
+3. The admin signs in at `admin.html`, sets the office location, adds staff with duty hours, and sets each PIN.
+4. Staff link: `https://<your-site>/?org=client-code`

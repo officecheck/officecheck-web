@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>OfficeCheck</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14201d;--muted:#5d6b67;--line:#dfe6e3;--brand:#0f766e;--brand2:#115e59;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+header{background:var(--brand);color:#fff;padding:14px 16px calc(14px) 16px;padding-top:max(14px,env(safe-area-inset-top))}
+header .row{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:560px;margin:auto}
+header b{font-size:18px}
+header small{opacity:.85;display:block;font-size:13px}
+main{max-width:560px;margin:auto;padding:14px 14px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+h2{font-size:17px;margin:0 0 10px}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+select,input,textarea{width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:70px}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px 16px;cursor:pointer;width:100%}
+.btn{background:var(--brand);color:#fff}
+.btn:active{background:var(--brand2)}
+.btn.out{background:#334155}
+.ghost{background:transparent;color:var(--brand);border:1px solid var(--line);padding:10px 12px;width:auto;font-weight:600}
+.link{background:none;color:#fff;padding:6px 8px;width:auto;font-weight:500;text-decoration:underline;font-size:14px}
+button:disabled{opacity:.55}
+.muted{color:var(--muted);font-size:14px}
+.msg{padding:12px;border-radius:10px;margin:10px 0 0;font-size:15px}
+.msg.ok{background:#ecfdf3;color:var(--ok)} .msg.err{background:#fef2f2;color:var(--bad)} .msg.info{background:#f0f9ff;color:#075985}
+.status{display:flex;align-items:center;gap:10px;font-weight:600;margin-bottom:12px}
+.dot{width:12px;height:12px;border-radius:50%;background:#94a3b8}.dot.in{background:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.grid div{background:var(--bg);border-radius:10px;padding:8px 4px}
+.grid b{display:block;font-size:20px}
+.grid span{font-size:12px;color:var(--muted)}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+ul.list li:first-child{border-top:0}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;margin-left:6px}
+.t-ontime{background:#ecfdf3;color:var(--ok)}.t-late{background:#fff7ed;color:var(--warn)}.t-early{background:#fef2f2;color:var(--bad)}.t-off{background:#eef2ff;color:#3730a3}.t-nc{background:#f1f5f9;color:#475569}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{background:var(--bg);border:1px solid var(--line);color:var(--ink);width:auto;padding:8px 12px;font-weight:500;border-radius:99px}
+.chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.steps{display:flex;gap:6px;margin-bottom:12px}
+.steps i{flex:1;height:6px;border-radius:3px;background:var(--line)}.steps i.done{background:var(--brand)}
+.pin{letter-spacing:.4em;text-align:center;font-size:22px}
+.hidden{display:none!important}
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.sheet{background:#fff;border-radius:18px 18px 0 0;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:20px 18px max(20px,env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 8px}
+.sheet p,.sheet li{font-size:15px}
+.row2{display:flex;gap:8px}.row2>*{flex:1}
+footer{text-align:center;font-size:13px;color:var(--muted);padding:0 14px 30px}
+footer button{color:var(--brand);background:none;width:auto;padding:4px;font-weight:500;text-decoration:underline;font-size:13px}
+</style>
+</head>
+<body>
+<header><div class="row"><div><b id="orgName">OfficeCheck</b><small id="who"></small></div><button id="signOut" class="link hidden">Switch user</button></div></header>
+<main>
+  <div id="boot" class="card muted">Loading…</div>
+
+  <!-- sign in -->
+  <section id="signin" class="card hidden">
+    <h2>Sign in</h2>
+    <label for="emp">Your name</label>
+    <select id="emp"><option value="">Select your name</option></select>
+    <label for="pin">6-digit PIN</label>
+    <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]*">
+    <div style="height:12px"></div>
+    <button class="btn" id="go">Continue</button>
+    <div id="signMsg"></div>
+    <p class="muted">No Google, Microsoft or email sign-in is used. Your admin gives you your PIN.</p>
+  </section>
+
+  <!-- main -->
+  <section id="app" class="hidden">
+    <div class="card">
+      <div class="status"><span class="dot" id="dot"></span><span id="statusText"></span></div>
+      <button class="btn" id="officeBtn"></button>
+      <div id="officeMsg"></div>
+      <p class="muted" id="dutyLine"></p>
+    </div>
+
+    <div class="card hidden" id="visitCard">
+      <h2>Field visit</h2>
+      <div class="steps"><i></i><i></i><i></i><i></i></div>
+      <div id="visitBody"></div>
+      <div id="visitMsg"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="monthTitle">This month</h2>
+      <div class="grid" id="monthGrid"></div>
+      <p class="muted" id="prevLine"></p>
+    </div>
+
+    <div class="card">
+      <h2>Recent office days</h2>
+      <ul class="list" id="recent"></ul>
+    </div>
+
+    <div class="card hidden" id="visitsListCard">
+      <h2>Recent visits</h2>
+      <ul class="list" id="visitsList"></ul>
+    </div>
+  </section>
+</main>
+<footer><button id="privacyLink">Privacy</button> · OfficeCheck</footer>
+
+<!-- privacy -->
+<div class="overlay hidden" id="privacy"><div class="sheet">
+  <h3>Before you start</h3>
+  <ul>
+    <li>You do <b>not</b> sign in with Google, Microsoft or any email account. This page cannot read your email, files, contacts or photos.</li>
+    <li>When you tap a button, it saves your name, the time and your phone's location at that moment. Location is not tracked in the background.</li>
+    <li>Only you and your office admin can see your records.</li>
+    <li>Location details are deleted automatically after <span id="keepM">12</span> months.</li>
+    <li>Keep your PIN private. Anyone with it can check in as you.</li>
+  </ul>
+  <button class="btn" id="agree">I understand</button>
+</div></div>
+
+<!-- location help -->
+<div class="overlay hidden" id="locHelp"><div class="sheet">
+  <h3>Location is needed</h3>
+  <p id="locWhy"></p>
+  <ol>
+    <li>Turn on <b>Location</b> in your phone's quick settings.</li>
+    <li>Allow location for your browser: <b>Android</b> Settings → Apps → Chrome → Permissions → Location → Allow. <b>iPhone</b> Settings → Privacy → Location Services → Safari Websites → While Using.</li>
+    <li>In the browser, tap the icon left of the address and allow Location for this site, then reload.</li>
+    <li>Step outside or near a window and try again.</li>
+  </ol>
+  <div class="row2"><button class="ghost" id="locClose">Close</button><button class="btn" id="locRetry">Try again</button></div>
+  <div style="height:10px"></div>
+  <button class="ghost hidden" id="locSkip" style="width:100%">Continue without location (your admin will review it)</button>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const C = window.OFFICECHECK;
+const sb = supabase.createClient(C.url, C.key, { auth: { persistSession: false } });
+const params = new URLSearchParams(location.search);
+const store = { get(k){ try{return localStorage.getItem(k);}catch(e){return null;} }, set(k,v){ try{localStorage.setItem(k,v);}catch(e){} }, del(k){ try{localStorage.removeItem(k);}catch(e){} } };
+const sess = { get(k){ try{return sessionStorage.getItem(k);}catch(e){return null;} }, set(k,v){ try{sessionStorage.setItem(k,v);}catch(e){} }, del(k){ try{sessionStorage.removeItem(k);}catch(e){} } };
+let code = (params.get('org') || store.get('oc_org') || '').toLowerCase().trim();
+let ORG = null, EMP = null, PIN = null, STATE = null, busy = false, pending = null, task = '';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
+const msg = (id, text, kind) => { $(id).innerHTML = text ? `<div class="msg ${kind||'info'}">${esc(text)}</div>` : ''; };
+
+async function rpc(fn, args) {
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw new Error(error.message || 'Something went wrong. Try again.');
+  return data;
+}
+
+async function boot() {
+  if (!code) { $('boot').textContent = 'Open the link your office admin gave you (it ends with ?org=…).'; return; }
+  try {
+    ORG = await rpc('staff_org', { p_code: code });
+  } catch (e) { $('boot').textContent = 'Cannot connect. Check your internet and reload.'; return; }
+  if (!ORG.ok) { $('boot').textContent = ORG.error; store.del('oc_org'); return; }
+  store.set('oc_org', code);
+  $('orgName').textContent = ORG.name; document.title = ORG.name + ' · OfficeCheck';
+  $('emp').innerHTML = '<option value="">Select your name</option>' + ORG.employees.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
+  show('boot', false);
+  if (!store.get('oc_privacy_ok')) show('privacy', true);
+  const saved = store.get('oc_emp_' + code), sp = sess.get('oc_pin_' + code);
+  if (saved && ORG.employees.some(e => e.id === saved)) $('emp').value = saved;
+  if (saved && sp) { EMP = saved; PIN = sp; return loadState(); }
+  show('signin', true);
+}
+
+$('agree').onclick = () => { store.set('oc_privacy_ok', '1'); show('privacy', false); };
+$('privacyLink').onclick = () => show('privacy', true);
+$('pin').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
+$('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+
+$('go').onclick = async () => {
+  const id = $('emp').value, pin = $('pin').value;
+  if (!id) return msg('signMsg', 'Select your name.', 'err');
+  if (!/^\d{6}$/.test(pin)) return msg('signMsg', 'Enter your 6-digit PIN.', 'err');
+  $('go').disabled = true; msg('signMsg', 'Checking…');
+  try {
+    const r = await rpc('staff_state', { p_code: code, p_emp: id, p_pin: pin });
+    if (!r.ok) { msg('signMsg', r.error, 'err'); return; }
+    EMP = id; PIN = pin; store.set('oc_emp_' + code, id); sess.set('oc_pin_' + code, pin);
+    $('pin').value = ''; msg('signMsg', ''); render(r.state);
+  } catch (e) { msg('signMsg', e.message, 'err'); }
+  finally { $('go').disabled = false; }
+};
+
+$('signOut').onclick = () => { sess.del('oc_pin_' + code); EMP = PIN = null; show('app', false); show('signOut', false); $('who').textContent = ''; show('signin', true); };
+
+async function loadState() {
+  try {
+    const r = await rpc('staff_state', { p_code: code, p_emp: EMP, p_pin: PIN });
+    if (!r.ok) { sess.del('oc_pin_' + code); show('signin', true); msg('signMsg', r.error, 'err'); return; }
+    render(r.state);
+  } catch (e) { show('signin', true); msg('signMsg', e.message, 'err'); }
+}
+
+const kindTag = r => {
+  let t = '';
+  if (r.status === 'no_checkout') t += '<span class="tag t-nc">No check-out</span>';
+  if (r.kind === 'off') t += '<span class="tag t-off">Off-day duty</span>';
+  else if (r.kind === 'late') t += `<span class="tag t-late">Late ${r.late} min</span>`;
+  else if (r.kind === 'ontime') t += '<span class="tag t-ontime">On time</span>';
+  if (r.early > 0) t += `<span class="tag t-early">Left early ${r.early} min</span>`;
+  return t;
+};
+
+function render(s) {
+  STATE = s;
+  show('signin', false); show('app', true); show('signOut', true);
+  $('who').textContent = s.employee.name;
+  const inNow = s.office.status === 'in';
+  $('dot').className = 'dot' + (inNow ? ' in' : '');
+  $('statusText').textContent = inNow ? `In office since ${s.office.since}` : 'Not checked in';
+  $('officeBtn').textContent = inNow ? 'Check Out' : 'Check In';
+  $('officeBtn').className = 'btn' + (inNow ? ' out' : '');
+  $('dutyLine').textContent = s.duty.set ? `Duty ${s.duty.start} – ${s.duty.end} · ${s.duty.grace} min grace${s.duty.off ? ' · Off: ' + s.duty.off : ''}` : 'Your duty hours are not set yet.';
+  const m = s.month.cur, p = s.month.prev;
+  $('monthTitle').textContent = m.label;
+  $('monthGrid').innerHTML = [['Days', m.days], ['On time', m.on_time], ['Late', m.late], ['Late min', m.late_mins], ['Left early', m.early], ['Off-day duty', m.off_duty]]
+    .map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
+  $('prevLine').textContent = `${p.label}: ${p.days} days, ${p.late} late (${p.late_mins} min), ${p.early} left early${p.off_duty ? ', ' + p.off_duty + ' off-day duty' : ''}.`;
+  $('recent').innerHTML = s.recent.length ? s.recent.map(r =>
+    `<li><b>${esc(r.date)}</b> · ${esc(r.in)} – ${r.out ? esc(r.out) : '…'}${r.hours != null ? ` · ${r.hours} h` : ''}<br>${kindTag(r)}</li>`).join('')
+    : '<li class="muted">No records yet.</li>';
+  show('visitCard', ORG.field_visits); show('visitsListCard', ORG.field_visits && s.visits.length);
+  if (ORG.field_visits) renderVisit(s);
+}
+
+const stepOf = { none: 0, left_office: 1, arrived: 2, left_site: 3 };
+function renderVisit(s) {
+  const t = s.trip, st = stepOf[t.status] ?? 0;
+  document.querySelectorAll('.steps i').forEach((el, i) => el.classList.toggle('done', i < st));
+  let h = '';
+  if (st === 0) {
+    h = `<label>Client or job ID *</label><input id="v_ref" maxlength="40">
+      <label>Client name</label><input id="v_name" maxlength="100">
+      <label>Client phone</label><input id="v_contact" inputmode="tel" maxlength="20">
+      <label>Visit location / area *</label><input id="v_area" maxlength="120">
+      <div style="height:12px"></div><button class="btn" data-step="1">Leave office</button>`;
+  } else {
+    h = `<p><b>${esc(t.client_ref)}</b>${t.client_name ? ' · ' + esc(t.client_name) : ''}<br><span class="muted">${esc(t.client_area)} · left office ${esc(t.left_office)}${t.arrived ? ' · arrived ' + esc(t.arrived) : ''}${t.left_site ? ' · left site ' + esc(t.left_site) : ''}</span></p>`;
+    if (st === 1) h += '<button class="btn" data-step="2">Arrive at site</button>';
+    if (st === 2) {
+      task = '';
+      h += (ORG.visit_tasks.length ? `<label>Work done *</label><div class="chips">${ORG.visit_tasks.map(x => `<button class="chip" data-task="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '') +
+        `<label>${ORG.visit_tasks.length ? 'Or type it' : 'Work done *'}</label><input id="v_work" maxlength="200">
+         <label>Notes</label><textarea id="v_notes" maxlength="500"></textarea>
+         <div style="height:12px"></div><button class="btn" data-step="3">Leave site</button>`;
+    }
+    if (st === 3) h += `<label>Travel allowance (0 – ${ORG.max_ta})</label><input id="v_ta" inputmode="numeric" maxlength="6" placeholder="0">
+         <div style="height:12px"></div><button class="btn" data-step="4">Back at office</button>`;
+  }
+  $('visitBody').innerHTML = h;
+  $('visitBody').querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    task = task === b.dataset.task ? '' : b.dataset.task;
+    $('visitBody').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.task === task));
+  });
+  $('visitBody').querySelectorAll('[data-step]').forEach(b => b.onclick = () => visitStep(+b.dataset.step));
+  $('visitsList').innerHTML = s.visits.map(v =>
+    `<li><b>${esc(v.date)}</b> · ${esc(v.client_ref)}${v.client_name ? ' · ' + esc(v.client_name) : ''}<br><span class="muted">${esc(v.client_area)} · ${esc(v.left_office)}${v.back ? ' – ' + esc(v.back) : ''}${v.total_min != null ? ' · ' + v.total_min + ' min' : ''}${v.work_done ? ' · ' + esc(v.work_done) : ''}${v.ta ? ' · TA ' + v.ta : ''}${v.status === 'incomplete' ? ' · not finished' : ''}</span></li>`).join('');
+}
+
+function visitStep(step) {
+  const val = id => ($(id) ? $(id).value.trim() : '');
+  let data = {};
+  if (step === 1) {
+    data = { client_ref: val('v_ref'), client_name: val('v_name'), client_contact: val('v_contact'), client_area: val('v_area') };
+    if (!data.client_ref || !data.client_area) return msg('visitMsg', 'Enter the client or job ID and the visit location.', 'err');
+  }
+  if (step === 3) {
+    data = { work_done: val('v_work') || task, notes: val('v_notes') };
+    if (!data.work_done) return msg('visitMsg', 'Select or type the work done.', 'err');
+  }
+  if (step === 4) data = { ta: val('v_ta') };
+  act({ kind: 'visit', step, data, msgId: 'visitMsg' });
+}
+
+$('officeBtn').onclick = () => act({ kind: 'office', action: STATE.office.status === 'in' ? 'out' : 'in', msgId: 'officeMsg' });
+
+function getLoc() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej({ code: 0 });
+    navigator.geolocation.getCurrentPosition(p => res(p.coords), rej, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+  });
+}
+
+async function act(a, noloc = false) {
+  if (busy) return; busy = true; pending = a;
+  document.querySelectorAll('#app button').forEach(b => b.disabled = true);
+  msg(a.msgId, noloc ? 'Saving…' : 'Getting your location…');
+  try {
+    let lat = null, lng = null;
+    if (!noloc) {
+      try { const c = await getLoc(); lat = c.latitude; lng = c.longitude; }
+      catch (e) {
+        msg(a.msgId, '');
+        $('locWhy').textContent = e && e.code === 1 ? 'Location permission is blocked for this site.' : 'Your phone could not find your location.';
+        show('locSkip', ORG.allow_no_location); show('locHelp', true); return;
+      }
+      msg(a.msgId, 'Saving…');
+    }
+    const r = a.kind === 'office'
+      ? await rpc('staff_office', { p_code: code, p_emp: EMP, p_pin: PIN, p_action: a.action, p_lat: lat, p_lng: lng, p_noloc: noloc })
+      : await rpc('staff_visit', { p_code: code, p_emp: EMP, p_pin: PIN, p_step: a.step, p_data: a.data, p_lat: lat, p_lng: lng, p_noloc: noloc });
+    if (!r.ok) { if (r.pin_error) { $('signOut').click(); msg('signMsg', r.error, 'err'); } else msg(a.msgId, r.error, 'err'); return; }
+    render(r.state); msg(a.msgId, r.message + (noloc ? ' Saved without location.' : ''), 'ok');
+  } catch (e) { msg(a.msgId, e.message, 'err'); }
+  finally { busy = false; document.querySelectorAll('#app button').forEach(b => b.disabled = false); }
+}
+
+$('locClose').onclick = () => show('locHelp', false);
+$('locRetry').onclick = () => { show('locHelp', false); if (pending) act(pending); };
+$('locSkip').onclick = () => { show('locHelp', false); if (pending) act(pending, true); };
+
+boot();
+})();
+</script>
+</body>
+</html>
