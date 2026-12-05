@@ -1,6 +1,6 @@
 // OfficeCheck service worker: lets the app open fast and install on the home screen.
 // It never stores attendance data; check-ins always go straight to the server.
-const CACHE = 'officecheck-v1';
+const CACHE = 'officecheck-v2';
 const SHELL = ['./', './index.html', './config.js', './manifest.json', './icons/icon-192.png', './icons/apple-touch-icon.png'];
 const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 
