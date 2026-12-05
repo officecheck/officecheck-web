@@ -21,6 +21,7 @@ create table if not exists organizations (
   outside_policy       text not null default 'block' check (outside_policy in ('block','review')), -- outside the office: block, or save and mark for review
   field_visits_enabled boolean not null default false,
   visit_tasks          text[] not null default '{}',   -- chips shown at "Leave site", e.g. {Delivery,Meeting}
+  visit_task_options   jsonb not null default '{}',    -- required sub-options per chip, e.g. {"Home Visit":["TENS","UST"]}
   max_ta               int  not null default 2000 check (max_ta between 0 and 100000),
   location_keep_months int  not null default 12 check (location_keep_months between 1 and 120),
   max_shift_hours      int  not null default 16,
@@ -85,6 +86,7 @@ create table if not exists visits (
   back_at        timestamptz, bk_lat double precision, bk_lng double precision, bk_noloc boolean not null default false,
   lo_dist_m int, bk_dist_m int,
   work_done      text,
+  work_detail    text,                       -- the sub-option picked for work_done, if it has any
   notes          text,
   ta             int,
   location_removed boolean not null default false
@@ -100,6 +102,8 @@ alter table attendance add column if not exists in_dist_m int;
 alter table attendance add column if not exists out_dist_m int;
 alter table visits add column if not exists lo_dist_m int;
 alter table visits add column if not exists bk_dist_m int;
+alter table organizations add column if not exists visit_task_options jsonb not null default '{}';
+alter table visits add column if not exists work_detail text;
 
 alter table organizations enable row level security;
 alter table org_admins    enable row level security;
@@ -307,7 +311,7 @@ begin
                oc_tlabel(v.left_site_at, tz) as left_site, oc_tlabel(v.back_at, tz) as back,
                case when v.arrived_at is not null and v.left_site_at is not null then round(extract(epoch from v.left_site_at - v.arrived_at) / 60)::int end as on_site_min,
                case when v.back_at is not null then round(extract(epoch from v.back_at - v.left_office_at) / 60)::int end as total_min,
-               v.work_done, v.ta, v.notes
+               v.work_done, v.work_detail, v.ta, v.notes
           from visits v where v.employee_id = e.id order by v.left_office_at desc limit 5) x), '[]'::jsonb)
   ) into res;
   return res;
@@ -325,7 +329,7 @@ begin
   select * into o from organizations where code = lower(btrim(p_code)) and active;
   if not found then return jsonb_build_object('ok', false, 'error', 'This office link is not valid. Ask your admin for the right link.'); end if;
   return jsonb_build_object('ok', true,
-    'name', o.name, 'field_visits', o.field_visits_enabled, 'visit_tasks', to_jsonb(o.visit_tasks),
+    'name', o.name, 'field_visits', o.field_visits_enabled, 'visit_tasks', to_jsonb(o.visit_tasks), 'visit_task_options', o.visit_task_options,
     'max_ta', o.max_ta, 'require_location', o.require_location, 'allow_no_location', o.allow_no_location,
     'outside_policy', o.outside_policy, 'office_set', o.office_lat is not null,
     'employees', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name)
@@ -387,7 +391,7 @@ create or replace function staff_visit(p_code text, p_emp uuid, p_pin text, p_st
                                        p_noloc boolean default false)
 returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare a record; o organizations; e employees; v visits; msg text; need text; lat double precision; lng double precision;
-        nl boolean := coalesce(p_noloc, false); ta_txt text; ta_val int; work text; v_dist int;
+        nl boolean := coalesce(p_noloc, false); ta_txt text; ta_val int; work text; v_dist int; detail text; opts jsonb;
 begin
   select * into a from oc_staff_auth(p_code, p_emp, p_pin);
   if a.err is not null then return jsonb_build_object('ok', false, 'pin_error', true, 'error', a.err); end if;
@@ -405,7 +409,7 @@ begin
 
   if p_step = 1 then
     if found then raise exception 'A visit is already in progress. Finish it first.'; end if;
-    if oc_clean(p_data->>'client_ref', 40) is null then raise exception 'Enter the client or job ID.'; end if;
+    if oc_clean(p_data->>'client_ref', 40) is null then raise exception 'Enter the Client ID.'; end if;
     if oc_clean(p_data->>'client_area', 120) is null then raise exception 'Enter the visit location.'; end if;
     if coalesce(p_data->>'client_contact', '') <> '' and (p_data->>'client_contact') !~ '^\+?[0-9 ()-]{6,20}$' then
       raise exception 'Contact number looks wrong. Use digits only, or leave it empty.';
@@ -427,10 +431,17 @@ begin
     elsif p_step = 3 then
       work := oc_clean(p_data->>'work_done', 200);
       if work is null then raise exception 'Select or type the work done before leaving.'; end if;
+      opts := o.visit_task_options -> work;
+      detail := oc_clean(p_data->>'work_detail', 80);
+      if jsonb_typeof(opts) = 'array' and jsonb_array_length(opts) > 0 then
+        if detail is null or not (opts ? detail) then raise exception 'Select one option for %.', work; end if;
+      else
+        detail := null;
+      end if;
       update visits set left_site_at = now(), ls_lat = lat, ls_lng = lng, ls_noloc = nl, status = 'left_site',
-                        work_done = work, notes = oc_clean(p_data->>'notes', 500)
+                        work_done = work, work_detail = detail, notes = oc_clean(p_data->>'notes', 500)
        where id = v.id returning * into v;
-      msg := 'Left site at ' || oc_tlabel(v.left_site_at, o.timezone) || '. Time on site: ' ||
+      msg := 'Left site at ' || oc_tlabel(v.left_site_at, o.timezone) || coalesce(' (' || v.work_done || ': ' || v.work_detail || ')', '') || '. Time on site: ' ||
              round(extract(epoch from v.left_site_at - v.arrived_at) / 60)::int || ' min.';
     else
       ta_txt := btrim(coalesce(p_data->>'ta', ''));
@@ -508,6 +519,14 @@ begin
     visit_tasks          = case when s ? 'visit_tasks' then
                              array(select left(btrim(x), 40) from jsonb_array_elements_text(s->'visit_tasks') x where btrim(x) <> '' limit 20)
                            else visit_tasks end,
+    visit_task_options   = case when jsonb_typeof(s->'visit_task_options') = 'object' then
+                             coalesce((select jsonb_object_agg(left(btrim(k), 40), (
+                                 select coalesce(jsonb_agg(left(btrim(x), 40)), '[]'::jsonb)
+                                   from (select x from jsonb_array_elements_text(case when jsonb_typeof(val) = 'array' then val else '[]'::jsonb end) x
+                                          where btrim(x) <> '' limit 20) xs))
+                                 from jsonb_each(s->'visit_task_options') t(k, val)
+                                where btrim(k) <> '' and jsonb_typeof(val) = 'array' and jsonb_array_length(val) > 0), '{}'::jsonb)
+                           else visit_task_options end,
     max_ta               = coalesce((s->>'max_ta')::int, max_ta),
     location_keep_months = coalesce((s->>'location_keep_months')::int, location_keep_months)
   where id = o.id;
@@ -613,7 +632,7 @@ begin
                oc_tlabel(v.left_site_at, o.timezone) as left_site, oc_tlabel(v.back_at, o.timezone) as back,
                case when v.arrived_at is not null and v.left_site_at is not null then round(extract(epoch from v.left_site_at - v.arrived_at) / 60)::int end as on_site_min,
                case when v.back_at is not null then round(extract(epoch from v.back_at - v.left_office_at) / 60)::int end as total_min,
-               v.work_done, v.notes, v.ta,
+               v.work_done, v.work_detail, v.notes, v.ta,
                (v.lo_noloc or v.ar_noloc or v.ls_noloc or v.bk_noloc) as no_location,
                oc_away(v.lo_dist_m) as left_away, oc_away(v.bk_dist_m) as back_away
           from visits v join employees e on e.id = v.employee_id
