@@ -7,6 +7,10 @@ Simple staff attendance for small offices.
 
 No Google, Microsoft or email sign-in for staff. PINs are stored encrypted (bcrypt). Location is saved only when a button is tapped and erased automatically after the period set by the office (default 12 months).
 
+## Install as an app
+
+Staff can install the staff page on their phone: Android Chrome shows an **Install** button after sign-in; on iPhone, open the link in Safari → Share → **Add to Home Screen**. If the app opens without a link, it asks for the office code.
+
 ## How it works
 
 - Front end: static HTML on GitHub Pages, using `supabase-js`.

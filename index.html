@@ -6,6 +6,12 @@
 <meta name="theme-color" content="#0f766e">
 <title>OfficeCheck</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-32.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="OfficeCheck">
 <style>
 :root{--bg:#f4f6f5;--card:#fff;--ink:#14201d;--muted:#5d6b67;--line:#dfe6e3;--brand:#0f766e;--brand2:#115e59;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--radius:14px}
 *{box-sizing:border-box}
@@ -61,6 +67,25 @@ footer button{color:var(--brand);background:none;width:auto;padding:4px;font-wei
 <header><div class="row"><div><b id="orgName">OfficeCheck</b><small id="who"></small></div><button id="signOut" class="link hidden">Switch user</button></div></header>
 <main>
   <div id="boot" class="card muted">Loading…</div>
+
+  <!-- office code (when the app is opened without a link) -->
+  <section id="codeCard" class="card hidden">
+    <h2>Your office code</h2>
+    <p class="muted">Enter the office code from your admin. It is the part after <b>?org=</b> in your link.</p>
+    <input id="codeIn" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="e.g. acme-dhaka">
+    <div style="height:12px"></div>
+    <button class="btn" id="codeGo">Continue</button>
+    <div id="codeMsg"></div>
+  </section>
+
+  <!-- install -->
+  <section id="installCard" class="card hidden">
+    <div style="display:flex;gap:12px;align-items:center">
+      <img src="icons/icon-192.png" alt="" width="44" height="44" style="border-radius:10px">
+      <div style="flex:1"><b>Install OfficeCheck</b><div class="muted" id="installText">Add it to your home screen and open it like an app.</div></div>
+    </div>
+    <div class="row2" style="margin-top:12px"><button class="ghost" id="installLater">Not now</button><button class="btn" id="installBtn">Install</button></div>
+  </section>
 
   <!-- sign in -->
   <section id="signin" class="card hidden">
@@ -156,17 +181,35 @@ const show = (id, on) => $(id).classList.toggle('hidden', !on);
 const msg = (id, text, kind) => { $(id).innerHTML = text ? `<div class="msg ${kind||'info'}">${esc(text)}</div>` : ''; };
 
 async function rpc(fn, args) {
-  const { data, error } = await sb.rpc(fn, args);
-  if (error) throw new Error(error.message || 'Something went wrong. Try again.');
-  return data;
+  if (!navigator.onLine) throw new Error('No internet connection. Connect and try again.');
+  let res;
+  try { res = await sb.rpc(fn, args); } catch (e) { throw new Error('Cannot reach the server. Check your internet and try again.'); }
+  if (res.error) throw new Error(/fetch|network/i.test(res.error.message || '') ? 'Cannot reach the server. Check your internet and try again.' : (res.error.message || 'Something went wrong. Try again.'));
+  return res.data;
 }
 
+// ---- install as an app ----
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installEvt = null;
+function offerInstall() {
+  if (standalone || store.get('oc_install_later') > Date.now()) return;
+  if (installEvt) { $('installText').textContent = 'Add it to your home screen and open it like an app.'; $('installBtn').classList.remove('hidden'); show('installCard', true); }
+  else if (isIOS) { $('installText').innerHTML = 'In Safari, tap the <b>Share</b> button, then <b>Add to Home Screen</b>.'; $('installBtn').classList.add('hidden'); show('installCard', true); }
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (STATE) offerInstall(); });
+addEventListener('appinstalled', () => show('installCard', false));
+$('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; show('installCard', false); };
+$('installLater').onclick = () => { store.set('oc_install_later', Date.now() + 7 * 864e5); show('installCard', false); };
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
 async function boot() {
-  if (!code) { $('boot').textContent = 'Open the link your office admin gave you (it ends with ?org=…).'; return; }
+  if (!code) { show('boot', false); show('codeCard', true); return; }
   try {
     ORG = await rpc('staff_org', { p_code: code });
   } catch (e) { $('boot').textContent = 'Cannot connect. Check your internet and reload.'; return; }
-  if (!ORG.ok) { $('boot').textContent = ORG.error; store.del('oc_org'); return; }
+  if (!ORG.ok) { store.del('oc_org'); show('boot', false); show('codeCard', true); msg('codeMsg', ORG.error, 'err'); return; }
+  if (params.get('org') !== code) history.replaceState(null, '', '?org=' + encodeURIComponent(code));
   store.set('oc_org', code);
   $('orgName').textContent = ORG.name; document.title = ORG.name + ' · OfficeCheck';
   $('emp').innerHTML = '<option value="">Select your name</option>' + ORG.employees.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
@@ -177,6 +220,13 @@ async function boot() {
   if (saved && sp) { EMP = saved; PIN = sp; return loadState(); }
   show('signin', true);
 }
+
+$('codeGo').onclick = () => {
+  const v = $('codeIn').value.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(v)) return msg('codeMsg', 'Enter the office code, e.g. acme-dhaka.', 'err');
+  code = v; msg('codeMsg', ''); show('codeCard', false); show('boot', true); boot();
+};
+$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('codeGo').click(); });
 
 $('agree').onclick = () => { store.set('oc_privacy_ok', '1'); show('privacy', false); };
 $('privacyLink').onclick = () => show('privacy', true);
@@ -219,7 +269,9 @@ const kindTag = r => {
 };
 
 function render(s) {
+  const first = !STATE;
   STATE = s;
+  if (first) setTimeout(offerInstall, 800);
   show('signin', false); show('app', true); show('signOut', true);
   $('who').textContent = s.employee.name;
   const inNow = s.office.status === 'in';
