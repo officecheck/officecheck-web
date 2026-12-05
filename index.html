@@ -174,7 +174,7 @@ const params = new URLSearchParams(location.search);
 const store = { get(k){ try{return localStorage.getItem(k);}catch(e){return null;} }, set(k,v){ try{localStorage.setItem(k,v);}catch(e){} }, del(k){ try{localStorage.removeItem(k);}catch(e){} } };
 const sess = { get(k){ try{return sessionStorage.getItem(k);}catch(e){return null;} }, set(k,v){ try{sessionStorage.setItem(k,v);}catch(e){} }, del(k){ try{sessionStorage.removeItem(k);}catch(e){} } };
 let code = (params.get('org') || store.get('oc_org') || '').toLowerCase().trim();
-let ORG = null, EMP = null, PIN = null, STATE = null, busy = false, pending = null, task = '';
+let ORG = null, EMP = null, PIN = null, STATE = null, busy = false, pending = null, task = '', detail = '';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
@@ -298,7 +298,7 @@ function renderVisit(s) {
   document.querySelectorAll('.steps i').forEach((el, i) => el.classList.toggle('done', i < st));
   let h = '';
   if (st === 0) {
-    h = `<label>Client or job ID *</label><input id="v_ref" maxlength="40">
+    h = `<label>Client ID *</label><input id="v_ref" maxlength="40">
       <label>Client name</label><input id="v_name" maxlength="100">
       <label>Client phone</label><input id="v_contact" inputmode="tel" maxlength="20">
       <label>Visit location / area *</label><input id="v_area" maxlength="120">
@@ -307,8 +307,9 @@ function renderVisit(s) {
     h = `<p><b>${esc(t.client_ref)}</b>${t.client_name ? ' · ' + esc(t.client_name) : ''}<br><span class="muted">${esc(t.client_area)} · left office ${esc(t.left_office)}${t.arrived ? ' · arrived ' + esc(t.arrived) : ''}${t.left_site ? ' · left site ' + esc(t.left_site) : ''}</span></p>`;
     if (st === 1) h += '<button class="btn" data-step="2">Arrive at site</button>';
     if (st === 2) {
-      task = '';
-      h += (ORG.visit_tasks.length ? `<label>Work done *</label><div class="chips">${ORG.visit_tasks.map(x => `<button class="chip" data-task="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '') +
+      task = ''; detail = '';
+      h += (ORG.visit_tasks.length ? `<label>Work done *</label><div class="chips">${ORG.visit_tasks.map(x => `<button class="chip" data-task="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+         <div id="v_opts"></div>` : '') +
         `<label>${ORG.visit_tasks.length ? 'Or type it' : 'Work done *'}</label><input id="v_work" maxlength="200">
          <label>Notes</label><textarea id="v_notes" maxlength="500"></textarea>
          <div style="height:12px"></div><button class="btn" data-step="3">Leave site</button>`;
@@ -317,13 +318,19 @@ function renderVisit(s) {
          <div style="height:12px"></div><button class="btn" data-step="4">Back at office</button>`;
   }
   $('visitBody').innerHTML = h;
-  $('visitBody').querySelectorAll('.chip').forEach(b => b.onclick = () => {
-    task = task === b.dataset.task ? '' : b.dataset.task;
-    $('visitBody').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.task === task));
+  $('visitBody').querySelectorAll('[data-task]').forEach(b => b.onclick = () => {
+    task = task === b.dataset.task ? '' : b.dataset.task; detail = '';
+    $('visitBody').querySelectorAll('[data-task]').forEach(c => c.classList.toggle('on', c.dataset.task === task));
+    const opts = (ORG.visit_task_options || {})[task] || [];
+    $('v_opts').innerHTML = opts.length ? `<label>${esc(task)}: select one *</label><div class="chips">${opts.map(x => `<button class="chip" data-opt="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '';
+    $('v_opts').querySelectorAll('[data-opt]').forEach(o => o.onclick = () => {
+      detail = o.dataset.opt;
+      $('v_opts').querySelectorAll('[data-opt]').forEach(c => c.classList.toggle('on', c.dataset.opt === detail));
+    });
   });
   $('visitBody').querySelectorAll('[data-step]').forEach(b => b.onclick = () => visitStep(+b.dataset.step));
   $('visitsList').innerHTML = s.visits.map(v =>
-    `<li><b>${esc(v.date)}</b> · ${esc(v.client_ref)}${v.client_name ? ' · ' + esc(v.client_name) : ''}<br><span class="muted">${esc(v.client_area)} · ${esc(v.left_office)}${v.back ? ' – ' + esc(v.back) : ''}${v.total_min != null ? ' · ' + v.total_min + ' min' : ''}${v.work_done ? ' · ' + esc(v.work_done) : ''}${v.ta ? ' · TA ' + v.ta : ''}${v.status === 'incomplete' ? ' · not finished' : ''}</span></li>`).join('');
+    `<li><b>${esc(v.date)}</b> · ${esc(v.client_ref)}${v.client_name ? ' · ' + esc(v.client_name) : ''}<br><span class="muted">${esc(v.client_area)} · ${esc(v.left_office)}${v.back ? ' – ' + esc(v.back) : ''}${v.total_min != null ? ' · ' + v.total_min + ' min' : ''}${v.work_done ? ' · ' + esc(v.work_done) + (v.work_detail ? ': ' + esc(v.work_detail) : '') : ''}${v.ta ? ' · TA ' + v.ta : ''}${v.status === 'incomplete' ? ' · not finished' : ''}</span></li>`).join('');
 }
 
 function visitStep(step) {
@@ -331,11 +338,13 @@ function visitStep(step) {
   let data = {};
   if (step === 1) {
     data = { client_ref: val('v_ref'), client_name: val('v_name'), client_contact: val('v_contact'), client_area: val('v_area') };
-    if (!data.client_ref || !data.client_area) return msg('visitMsg', 'Enter the client or job ID and the visit location.', 'err');
+    if (!data.client_ref || !data.client_area) return msg('visitMsg', 'Enter the Client ID and the visit location.', 'err');
   }
   if (step === 3) {
-    data = { work_done: val('v_work') || task, notes: val('v_notes') };
+    data = { work_done: val('v_work') || task, work_detail: detail, notes: val('v_notes') };
     if (!data.work_done) return msg('visitMsg', 'Select or type the work done.', 'err');
+    const opts = (ORG.visit_task_options || {})[data.work_done] || [];
+    if (opts.length && !detail) return msg('visitMsg', `Select one option for ${data.work_done}.`, 'err');
   }
   if (step === 4) data = { ta: val('v_ta') };
   act({ kind: 'visit', step, data, msgId: 'visitMsg' });
