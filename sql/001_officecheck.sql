@@ -391,7 +391,7 @@ create or replace function staff_visit(p_code text, p_emp uuid, p_pin text, p_st
                                        p_noloc boolean default false)
 returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare a record; o organizations; e employees; v visits; msg text; need text; lat double precision; lng double precision;
-        nl boolean := coalesce(p_noloc, false); ta_txt text; ta_val int; work text; v_dist int; detail text; opts jsonb;
+        nl boolean := coalesce(p_noloc, false); ta_txt text; ta_val int; work text; v_dist int; detail text; opts jsonb; sel text[];
 begin
   select * into a from oc_staff_auth(p_code, p_emp, p_pin);
   if a.err is not null then return jsonb_build_object('ok', false, 'pin_error', true, 'error', a.err); end if;
@@ -431,10 +431,18 @@ begin
     elsif p_step = 3 then
       work := oc_clean(p_data->>'work_done', 200);
       if work is null then raise exception 'Select or type the work done before leaving.'; end if;
+      -- options: one or more of the choice's options (array, or a single string), kept in the list's order
       opts := o.visit_task_options -> work;
-      detail := oc_clean(p_data->>'work_detail', 80);
       if jsonb_typeof(opts) = 'array' and jsonb_array_length(opts) > 0 then
-        if detail is null or not (opts ? detail) then raise exception 'Select one option for %.', work; end if;
+        sel := array(select btrim(x) from jsonb_array_elements_text(case jsonb_typeof(p_data->'work_detail')
+                       when 'array' then p_data->'work_detail'
+                       when 'string' then jsonb_build_array(p_data->'work_detail')
+                       else '[]'::jsonb end) x where btrim(x) <> '');
+        if cardinality(sel) = 0 then raise exception 'Select at least one option for %.', work; end if;
+        if exists (select 1 from unnest(sel) x where not (opts ? x)) then
+          raise exception 'Choose the options for % from the list.', work; end if;
+        select string_agg(t.opt, ', ' order by t.n) into detail
+          from jsonb_array_elements_text(opts) with ordinality t(opt, n) where t.opt = any(sel);
       else
         detail := null;
       end if;
