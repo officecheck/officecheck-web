@@ -123,7 +123,9 @@ button:disabled{opacity:.55}
         </div>
         <button class="ghost" id="useHere" style="margin-top:10px">Use my current location as the office</button>
         <label class="check"><input type="checkbox" id="s_req"> Location is required</label>
-        <label class="check"><input type="checkbox" id="s_noloc"> Allow "continue without location" (marked for review)</label>
+        <label class="check"><input type="checkbox" id="s_noloc"> Allow "continue without location" when the phone can't find a location (marked for review)</label>
+        <label>When someone checks in or out outside the allowed distance</label>
+        <select id="s_outside" style="max-width:420px"><option value="block">Block it (they must be at the office)</option><option value="review">Allow it, but show the distance and mark for review</option></select>
         <h2 style="margin-top:18px">Field visits</h2>
         <label class="check"><input type="checkbox" id="s_fv"> Turn on field visits</label>
         <div class="g2">
@@ -237,7 +239,7 @@ async function loadToday() {
     const t = await rpc('admin_today', { p_org: ORG.id });
     $('todayKpis').innerHTML = [['In office', t.in_office.length], ['Late today', t.in_office.filter(x => x.kind === 'late').length],
       ['On a visit', t.on_visit.length], ['Not checked in', t.not_in.length]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
-    table('inTbl', [['Name'], ['Since'], ['']], t.in_office.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.since)}</td><td>${kindTag(r)}${r.no_location ? ' <span class="tag t-x">No location</span>' : ''}</td></tr>`), 'Nobody is checked in.');
+    table('inTbl', [['Name'], ['Since'], ['']], t.in_office.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.since)}</td><td>${kindTag(r)}${r.no_location ? ' <span class="tag t-x">No location</span>' : ''}${r.away ? ` <span class="tag t-late">Outside: ${esc(r.away)}</span>` : ''}</td></tr>`), 'Nobody is checked in.');
     show('onVisitCard', DATA.org.field_visits_enabled);
     const stl = { left_office: 'On the way', arrived: 'At site', left_site: 'Coming back' };
     table('visTbl', [['Name'], ['Client'], ['Area'], ['Status'], ['Left office']], t.on_visit.map(r =>
@@ -253,10 +255,10 @@ $('loadMonth').onclick = async () => {
   try {
     REP = await rpc('admin_month', { p_org: ORG.id, p_month: $('month').value });
     msg('repMsg', '');
-    table('sumTbl', [['Name'], ['Days', 'n'], ['On time', 'n'], ['Late', 'n'], ['Late min', 'n'], ['Left early', 'n'], ['Early min', 'n'], ['Off-day duty', 'n'], ['Hours', 'n'], ['No location', 'n'], ['Visits', 'n'], ['TA', 'n']],
-      REP.summary.map(s => `<tr><td>${esc(s.name)}${s.duty_set ? '' : ' <span class="tag t-x">no duty hours</span>'}</td><td class="n">${s.days}</td><td class="n">${s.on_time}</td><td class="n">${s.late}</td><td class="n">${s.late_mins}</td><td class="n">${s.early}</td><td class="n">${s.early_mins}</td><td class="n">${s.off_duty}</td><td class="n">${s.hours}</td><td class="n">${s.no_location}</td><td class="n">${s.visits}</td><td class="n">${s.ta}</td></tr>`));
+    table('sumTbl', [['Name'], ['Days', 'n'], ['On time', 'n'], ['Late', 'n'], ['Late min', 'n'], ['Left early', 'n'], ['Early min', 'n'], ['Off-day duty', 'n'], ['Hours', 'n'], ['No location', 'n'], ['Outside', 'n'], ['Visits', 'n'], ['TA', 'n']],
+      REP.summary.map(s => `<tr><td>${esc(s.name)}${s.duty_set ? '' : ' <span class="tag t-x">no duty hours</span>'}</td><td class="n">${s.days}</td><td class="n">${s.on_time}</td><td class="n">${s.late}</td><td class="n">${s.late_mins}</td><td class="n">${s.early}</td><td class="n">${s.early_mins}</td><td class="n">${s.off_duty}</td><td class="n">${s.hours}</td><td class="n">${s.no_location}</td><td class="n">${s.outside}</td><td class="n">${s.visits}</td><td class="n">${s.ta}</td></tr>`));
     table('attTbl', [['Date'], ['Name'], ['In'], ['Out'], ['Hours', 'n'], ['Status'], ['Location']],
-      REP.attendance.map(r => `<tr><td>${r.date} ${r.day}</td><td>${esc(r.name)}</td><td>${r.in}</td><td>${r.out || '—'}</td><td class="n">${r.hours ?? ''}</td><td>${kindTag(r)}</td><td>${(r.in_location === 'NO LOCATION' || r.out_location === 'NO LOCATION') ? '<span class="tag t-late">Review: no location</span>' : ''}</td></tr>`));
+      REP.attendance.map(r => `<tr><td>${r.date} ${r.day}</td><td>${esc(r.name)}</td><td>${r.in}</td><td>${r.out || '—'}</td><td class="n">${r.hours ?? ''}</td><td>${kindTag(r)}</td><td>${(r.in_location === 'NO LOCATION' || r.out_location === 'NO LOCATION') ? '<span class="tag t-late">Review: no location</span> ' : ''}${r.in_away ? `<span class="tag t-late">In: ${esc(r.in_away)}</span> ` : ''}${r.out_away ? `<span class="tag t-late">Out: ${esc(r.out_away)}</span>` : ''}</td></tr>`));
     show('visRepCard', REP.visits.length || DATA.org.field_visits_enabled); show('csvVis', REP.visits.length || DATA.org.field_visits_enabled);
     table('visRepTbl', [['Date'], ['Name'], ['Client'], ['Area'], ['Left'], ['Arrived'], ['Left site'], ['Back'], ['Min', 'n'], ['Work'], ['TA', 'n']],
       REP.visits.map(v => `<tr><td>${v.date}</td><td>${esc(v.name)}</td><td>${esc(v.client_ref)}${v.client_name ? ' · ' + esc(v.client_name) : ''}</td><td>${esc(v.client_area)}</td><td>${v.left_office}</td><td>${v.arrived}</td><td>${v.left_site}</td><td>${v.back || (v.status === 'incomplete' ? 'not finished' : '…')}</td><td class="n">${v.total_min ?? ''}</td><td>${esc(v.work_done)}</td><td class="n">${v.ta ?? ''}</td></tr>`));
@@ -274,14 +276,14 @@ function csv(name, head, rows) {
 const slug = () => `${ORG.code}-${REP.month}`;
 const kindText = r => [r.status === 'no_checkout' ? 'No check-out' : '', r.kind === 'off' ? 'Off-day duty' : r.kind === 'late' ? 'Late' : r.kind === 'ontime' ? 'On time' : '', r.early > 0 ? 'Left early' : ''].filter(Boolean).join('; ');
 $('csvSum').onclick = () => csv(`${slug()}-summary.csv`,
-  ['Name','Designation','Days','On time','Late','Late minutes','Left early','Early minutes','Off-day duty','Hours','No location','Visits','Travel allowance'],
-  REP.summary.map(s => [s.name, s.designation, s.days, s.on_time, s.late, s.late_mins, s.early, s.early_mins, s.off_duty, s.hours, s.no_location, s.visits, s.ta]));
+  ['Name','Designation','Days','On time','Late','Late minutes','Left early','Early minutes','Off-day duty','Hours','No location','Outside office','Visits','Travel allowance'],
+  REP.summary.map(s => [s.name, s.designation, s.days, s.on_time, s.late, s.late_mins, s.early, s.early_mins, s.off_duty, s.hours, s.no_location, s.outside, s.visits, s.ta]));
 $('csvAtt').onclick = () => csv(`${slug()}-records.csv`,
-  ['Date','Day','Name','Check in','Check out','Hours','Status','Late minutes','Early minutes','Check-in location','Check-out location'],
-  REP.attendance.map(r => [r.date, r.day, r.name, r.in, r.out, r.hours, kindText(r), r.late || '', r.early || '', r.in_location, r.out_location]));
+  ['Date','Day','Name','Check in','Check out','Hours','Status','Late minutes','Early minutes','Check-in location','Check-out location','Check-in outside office','Check-out outside office'],
+  REP.attendance.map(r => [r.date, r.day, r.name, r.in, r.out, r.hours, kindText(r), r.late || '', r.early || '', r.in_location, r.out_location, r.in_away, r.out_away]));
 $('csvVis').onclick = () => csv(`${slug()}-visits.csv`,
-  ['Date','Name','Client ID','Client name','Client phone','Area','Status','Left office','Arrived','Left site','Back','Minutes on site','Total minutes','Work done','Notes','Travel allowance','No location'],
-  REP.visits.map(v => [v.date, v.name, v.client_ref, v.client_name, v.client_contact, v.client_area, v.status, v.left_office, v.arrived, v.left_site, v.back, v.on_site_min, v.total_min, v.work_done, v.notes, v.ta, v.no_location ? 'Yes' : '']));
+  ['Date','Name','Client ID','Client name','Client phone','Area','Status','Left office','Arrived','Left site','Back','Minutes on site','Total minutes','Work done','Notes','Travel allowance','No location','Left office from','Back at office from'],
+  REP.visits.map(v => [v.date, v.name, v.client_ref, v.client_name, v.client_contact, v.client_area, v.status, v.left_office, v.arrived, v.left_site, v.back, v.on_site_min, v.total_min, v.work_done, v.notes, v.ta, v.no_location ? 'Yes' : '', v.left_away, v.back_away]));
 
 // ---- staff ----
 function renderStaff() {
@@ -339,7 +341,7 @@ function fillSettings() {
   const o = DATA.org;
   $('s_name').value = o.name; $('s_tz').value = o.timezone; $('s_lat').value = o.office_lat ?? ''; $('s_lng').value = o.office_lng ?? '';
   $('s_radius').value = o.office_radius_m; $('s_keep').value = o.location_keep_months; $('s_req').checked = o.require_location;
-  $('s_noloc').checked = o.allow_no_location; $('s_fv').checked = o.field_visits_enabled; $('s_tasks').value = (o.visit_tasks || []).join(', '); $('s_ta').value = o.max_ta;
+  $('s_noloc').checked = o.allow_no_location; $('s_outside').value = o.outside_policy; $('s_fv').checked = o.field_visits_enabled; $('s_tasks').value = (o.visit_tasks || []).join(', '); $('s_ta').value = o.max_ta;
 }
 $('useHere').onclick = () => {
   msg('setMsg', 'Getting your location… stand inside the office.');
@@ -353,7 +355,7 @@ $('saveOrg').onclick = async () => {
   const s = { name: $('s_name').value.trim(), timezone: $('s_tz').value.trim() || 'Asia/Dhaka',
     office_lat: lat === '' ? null : lat, office_lng: lng === '' ? null : lng,
     office_radius_m: +$('s_radius').value || 150, location_keep_months: +$('s_keep').value || 12,
-    require_location: $('s_req').checked, allow_no_location: $('s_noloc').checked, field_visits_enabled: $('s_fv').checked,
+    require_location: $('s_req').checked, allow_no_location: $('s_noloc').checked, outside_policy: $('s_outside').value, field_visits_enabled: $('s_fv').checked,
     visit_tasks: $('s_tasks').value.split(',').map(x => x.trim()).filter(Boolean), max_ta: +$('s_ta').value || 0 };
   try {
     DATA = await rpc('admin_save_org', { p_org: ORG.id, s });

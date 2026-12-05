@@ -214,6 +214,7 @@ const kindTag = r => {
   else if (r.kind === 'late') t += `<span class="tag t-late">Late ${r.late} min</span>`;
   else if (r.kind === 'ontime') t += '<span class="tag t-ontime">On time</span>';
   if (r.early > 0) t += `<span class="tag t-early">Left early ${r.early} min</span>`;
+  if (r.outside) t += '<span class="tag t-nc">Outside office</span>';
   return t;
 };
 

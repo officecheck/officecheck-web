@@ -18,6 +18,7 @@ create table if not exists organizations (
   office_radius_m      int  not null default 150 check (office_radius_m between 30 and 5000),
   require_location     boolean not null default true,
   allow_no_location    boolean not null default true,   -- staff may save "without location" (marked for review)
+  outside_policy       text not null default 'block' check (outside_policy in ('block','review')), -- outside the office: block, or save and mark for review
   field_visits_enabled boolean not null default false,
   visit_tasks          text[] not null default '{}',   -- chips shown at "Leave site", e.g. {Delivery,Meeting}
   max_ta               int  not null default 2000 check (max_ta between 0 and 100000),
@@ -61,6 +62,7 @@ create table if not exists attendance (
   in_lat double precision, in_lng double precision, in_noloc boolean not null default false,
   check_out      timestamptz,
   out_lat double precision, out_lng double precision, out_noloc boolean not null default false,
+  in_dist_m int, out_dist_m int,             -- set only when saved outside the office (review policy)
   status         text not null default 'in' check (status in ('in','out','no_checkout')),
   location_removed boolean not null default false
 );
@@ -81,6 +83,7 @@ create table if not exists visits (
   arrived_at     timestamptz, ar_lat double precision, ar_lng double precision, ar_noloc boolean not null default false,
   left_site_at   timestamptz, ls_lat double precision, ls_lng double precision, ls_noloc boolean not null default false,
   back_at        timestamptz, bk_lat double precision, bk_lng double precision, bk_noloc boolean not null default false,
+  lo_dist_m int, bk_dist_m int,
   work_done      text,
   notes          text,
   ta             int,
@@ -90,6 +93,13 @@ create index if not exists visits_emp_idx on visits (employee_id, left_office_at
 create index if not exists visits_org_idx on visits (org_id, left_office_at desc);
 
 create table if not exists app_meta (key text primary key, value text);
+
+-- upgrades for databases created before these columns existed
+alter table organizations add column if not exists outside_policy text not null default 'block' check (outside_policy in ('block','review'));
+alter table attendance add column if not exists in_dist_m int;
+alter table attendance add column if not exists out_dist_m int;
+alter table visits add column if not exists lo_dist_m int;
+alter table visits add column if not exists bk_dist_m int;
 
 alter table organizations enable row level security;
 alter table org_admins    enable row level security;
@@ -109,6 +119,11 @@ $$;
 create or replace function oc_clean(t text, maxlen int)
 returns text language sql immutable as $$
   select nullif(left(btrim(coalesce(t, '')), maxlen), '');
+$$;
+
+create or replace function oc_away(m int)
+returns text language sql immutable as $$
+  select case when m is null then '' when m < 1000 then m || ' m away' else round(m / 1000.0, 1) || ' km away' end;
 $$;
 
 create or replace function oc_tlabel(t timestamptz, tz text)
@@ -176,26 +191,30 @@ begin
   end if;
 end $$;
 
--- Location rules: required unless "without location" is allowed and chosen; office steps must be near the office
+-- Location rules: required unless "without location" is allowed and chosen; office steps must be near the office.
+-- Returns the distance in metres when the step is saved outside the office (review policy), otherwise null.
+drop function if exists oc_check_location(organizations, double precision, double precision, boolean, boolean);
 create or replace function oc_check_location(o organizations, p_lat double precision, p_lng double precision,
                                              p_noloc boolean, at_office boolean)
-returns void language plpgsql stable as $$
+returns int language plpgsql stable as $$
 declare d double precision;
 begin
   if coalesce(p_noloc, false) then
     if not o.allow_no_location then raise exception 'Location is required. Turn on location access and try again.'; end if;
-    return;
+    return null;
   end if;
   if p_lat is null or p_lng is null or abs(p_lat) > 90 or abs(p_lng) > 180 then
     if o.require_location then raise exception 'Location is required. Turn on location access and try again.'; end if;
-    return;
+    return null;
   end if;
   if at_office and o.office_lat is not null and o.office_lng is not null then
     d := oc_dist_m(o.office_lat, o.office_lng, p_lat, p_lng);
     if d > o.office_radius_m then
-      raise exception 'You are about % m from the office. This step must be done at the office.', round(d)::int;
+      if o.outside_policy = 'review' then return round(d)::int; end if;
+      raise exception 'You are %. This step must be done at the office.', oc_away(round(d)::int);
     end if;
   end if;
+  return null;
 end $$;
 
 -- Erase GPS coordinates older than each organization's keep period (at most once a day)
@@ -269,7 +288,7 @@ begin
                oc_tlabel(a.check_in, tz) as "in", oc_tlabel(a.check_out, tz) as "out",
                case when a.check_out is null then null else round(extract(epoch from a.check_out - a.check_in) / 3600.0, 2) end as hours,
                case when a.status = 'in' and a.check_in <= now() - make_interval(hours => o.max_shift_hours) then 'no_checkout' else a.status end as status,
-               d.kind, d.late, d.early
+               d.kind, d.late, d.early, (a.in_dist_m is not null or a.out_dist_m is not null) as outside
           from attendance a
           cross join lateral oc_day_info(tz, e.duty_start, e.duty_end, e.off_days, e.grace_minutes, a.check_in, a.check_out) d
          where a.employee_id = e.id order by a.check_in desc limit 10) x), '[]'::jsonb),
@@ -308,6 +327,7 @@ begin
   return jsonb_build_object('ok', true,
     'name', o.name, 'field_visits', o.field_visits_enabled, 'visit_tasks', to_jsonb(o.visit_tasks),
     'max_ta', o.max_ta, 'require_location', o.require_location, 'allow_no_location', o.allow_no_location,
+    'outside_policy', o.outside_policy, 'office_set', o.office_lat is not null,
     'employees', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name)
                              from employees where org_id = o.id and active), '[]'::jsonb));
 end $$;
@@ -326,13 +346,13 @@ create or replace function staff_office(p_code text, p_emp uuid, p_pin text, p_a
                                         p_lat double precision default null, p_lng double precision default null,
                                         p_noloc boolean default false)
 returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
-declare a record; o organizations; e employees; r attendance; msg text; info record; hrs numeric;
+declare a record; o organizations; e employees; r attendance; msg text; info record; hrs numeric; v_dist int;
 begin
   select * into a from oc_staff_auth(p_code, p_emp, p_pin);
   if a.err is not null then return jsonb_build_object('ok', false, 'pin_error', true, 'error', a.err); end if;
   o := a.o; e := a.e;
   if p_action not in ('in', 'out') then raise exception 'Unknown action.'; end if;
-  perform oc_check_location(o, p_lat, p_lng, p_noloc, true);
+  v_dist := oc_check_location(o, p_lat, p_lng, p_noloc, true);
   perform oc_purge_daily();
   perform pg_advisory_xact_lock(hashtext(e.id::text));
   update attendance set status = 'no_checkout'
@@ -340,8 +360,8 @@ begin
   select * into r from attendance where employee_id = e.id and status = 'in' order by check_in desc limit 1;
   if p_action = 'in' then
     if found then raise exception 'Already checked in at %.', oc_tlabel(r.check_in, o.timezone); end if;
-    insert into attendance (org_id, employee_id, in_lat, in_lng, in_noloc)
-      values (o.id, e.id, case when p_noloc then null else p_lat end, case when p_noloc then null else p_lng end, coalesce(p_noloc, false))
+    insert into attendance (org_id, employee_id, in_lat, in_lng, in_noloc, in_dist_m)
+      values (o.id, e.id, case when p_noloc then null else p_lat end, case when p_noloc then null else p_lng end, coalesce(p_noloc, false), v_dist)
       returning * into r;
     select * into info from oc_day_info(o.timezone, e.duty_start, e.duty_end, e.off_days, e.grace_minutes, r.check_in, null);
     msg := 'Checked in at ' || oc_tlabel(r.check_in, o.timezone) || '.' ||
@@ -350,13 +370,14 @@ begin
     if not found then raise exception 'You are not checked in. Tap Check In first.'; end if;
     update attendance set check_out = now(),
            out_lat = case when p_noloc then null else p_lat end, out_lng = case when p_noloc then null else p_lng end,
-           out_noloc = coalesce(p_noloc, false), status = 'out'
+           out_noloc = coalesce(p_noloc, false), out_dist_m = v_dist, status = 'out'
      where id = r.id returning * into r;
     hrs := round(extract(epoch from r.check_out - r.check_in) / 3600.0, 2);
     select * into info from oc_day_info(o.timezone, e.duty_start, e.duty_end, e.off_days, e.grace_minutes, r.check_in, r.check_out);
     msg := 'Checked out at ' || oc_tlabel(r.check_out, o.timezone) || '. Worked ' || hrs || ' h.' ||
            case when info.early > 0 then ' Left early ' || info.early || ' min.' else '' end;
   end if;
+  if v_dist is not null then msg := msg || ' Outside the office (' || oc_away(v_dist) || '), marked for review.'; end if;
   return jsonb_build_object('ok', true, 'message', msg, 'state', oc_state(o, e));
 end $$;
 
@@ -366,14 +387,14 @@ create or replace function staff_visit(p_code text, p_emp uuid, p_pin text, p_st
                                        p_noloc boolean default false)
 returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare a record; o organizations; e employees; v visits; msg text; need text; lat double precision; lng double precision;
-        nl boolean := coalesce(p_noloc, false); ta_txt text; ta_val int; work text;
+        nl boolean := coalesce(p_noloc, false); ta_txt text; ta_val int; work text; v_dist int;
 begin
   select * into a from oc_staff_auth(p_code, p_emp, p_pin);
   if a.err is not null then return jsonb_build_object('ok', false, 'pin_error', true, 'error', a.err); end if;
   o := a.o; e := a.e;
   if not o.field_visits_enabled then raise exception 'Field visits are not turned on for this office.'; end if;
   if p_step not between 1 and 4 then raise exception 'Unknown step.'; end if;
-  perform oc_check_location(o, p_lat, p_lng, nl, p_step in (1, 4));
+  v_dist := oc_check_location(o, p_lat, p_lng, nl, p_step in (1, 4));
   lat := case when nl then null else p_lat end; lng := case when nl then null else p_lng end;
   perform pg_advisory_xact_lock(hashtext(e.id::text));
   update visits set status = 'incomplete'
@@ -389,9 +410,9 @@ begin
     if coalesce(p_data->>'client_contact', '') <> '' and (p_data->>'client_contact') !~ '^\+?[0-9 ()-]{6,20}$' then
       raise exception 'Contact number looks wrong. Use digits only, or leave it empty.';
     end if;
-    insert into visits (org_id, employee_id, client_ref, client_name, client_contact, client_area, lo_lat, lo_lng, lo_noloc)
+    insert into visits (org_id, employee_id, client_ref, client_name, client_contact, client_area, lo_lat, lo_lng, lo_noloc, lo_dist_m)
       values (o.id, e.id, oc_clean(p_data->>'client_ref', 40), oc_clean(p_data->>'client_name', 100),
-              oc_clean(p_data->>'client_contact', 20), oc_clean(p_data->>'client_area', 120), lat, lng, nl)
+              oc_clean(p_data->>'client_contact', 20), oc_clean(p_data->>'client_area', 120), lat, lng, nl, v_dist)
       returning * into v;
     msg := 'Left office at ' || oc_tlabel(v.left_office_at, o.timezone) || '.';
   else
@@ -416,12 +437,13 @@ begin
       if ta_txt = '' then ta_val := 0;
       elsif ta_txt ~ '^[0-9]{1,6}$' and ta_txt::int <= o.max_ta then ta_val := ta_txt::int;
       else raise exception 'Travel allowance must be a whole number from 0 to %.', o.max_ta; end if;
-      update visits set back_at = now(), bk_lat = lat, bk_lng = lng, bk_noloc = nl, status = 'back', ta = ta_val
+      update visits set back_at = now(), bk_lat = lat, bk_lng = lng, bk_noloc = nl, bk_dist_m = v_dist, status = 'back', ta = ta_val
        where id = v.id returning * into v;
       msg := 'Back at office at ' || oc_tlabel(v.back_at, o.timezone) || '. Visit took ' ||
              round(extract(epoch from v.back_at - v.left_office_at) / 60)::int || ' min.';
     end if;
   end if;
+  if v_dist is not null then msg := msg || ' Outside the office (' || oc_away(v_dist) || '), marked for review.'; end if;
   return jsonb_build_object('ok', true, 'message', msg, 'state', oc_state(o, e));
 end $$;
 
@@ -482,6 +504,7 @@ begin
     require_location     = coalesce((s->>'require_location')::boolean, require_location),
     allow_no_location    = coalesce((s->>'allow_no_location')::boolean, allow_no_location),
     field_visits_enabled = coalesce((s->>'field_visits_enabled')::boolean, field_visits_enabled),
+    outside_policy       = case when s->>'outside_policy' in ('block','review') then s->>'outside_policy' else outside_policy end,
     visit_tasks          = case when s ? 'visit_tasks' then
                              array(select left(btrim(x), 40) from jsonb_array_elements_text(s->'visit_tasks') x where btrim(x) <> '' limit 20)
                            else visit_tasks end,
@@ -559,6 +582,7 @@ begin
                coalesce(sum(d.early), 0) as early_mins,
                count(a.id) filter (where d.kind = 'off') as off_duty,
                count(a.id) filter (where a.in_noloc or a.out_noloc) as no_location,
+               count(a.id) filter (where a.in_dist_m is not null or a.out_dist_m is not null) as outside,
                coalesce(round(sum(extract(epoch from a.check_out - a.check_in)) / 3600.0, 1), 0) as hours,
                (select count(*) from visits v where v.employee_id = e.id and v.left_office_at >= m0 and v.left_office_at < m1) as visits,
                (select coalesce(sum(v.ta), 0) from visits v where v.employee_id = e.id and v.left_office_at >= m0 and v.left_office_at < m1) as ta
@@ -576,6 +600,7 @@ begin
                d.kind, d.late, d.early,
                case when a.in_noloc then 'NO LOCATION' when a.location_removed then 'removed' when a.in_lat is null then ''
                     else round(a.in_lat::numeric, 6) || ',' || round(a.in_lng::numeric, 6) end as in_location,
+               oc_away(a.in_dist_m) as in_away, oc_away(a.out_dist_m) as out_away,
                case when a.check_out is null then '' when a.out_noloc then 'NO LOCATION' when a.location_removed then 'removed' when a.out_lat is null then ''
                     else round(a.out_lat::numeric, 6) || ',' || round(a.out_lng::numeric, 6) end as out_location
           from attendance a join employees e on e.id = a.employee_id
@@ -589,7 +614,8 @@ begin
                case when v.arrived_at is not null and v.left_site_at is not null then round(extract(epoch from v.left_site_at - v.arrived_at) / 60)::int end as on_site_min,
                case when v.back_at is not null then round(extract(epoch from v.back_at - v.left_office_at) / 60)::int end as total_min,
                v.work_done, v.notes, v.ta,
-               (v.lo_noloc or v.ar_noloc or v.ls_noloc or v.bk_noloc) as no_location
+               (v.lo_noloc or v.ar_noloc or v.ls_noloc or v.bk_noloc) as no_location,
+               oc_away(v.lo_dist_m) as left_away, oc_away(v.bk_dist_m) as back_away
           from visits v join employees e on e.id = v.employee_id
          where v.org_id = o.id and v.left_office_at >= m0 and v.left_office_at < m1) x), '[]'::jsonb));
 end $$;
@@ -602,7 +628,7 @@ begin
   o := oc_require_admin(p_org);
   return jsonb_build_object(
     'in_office', coalesce((select jsonb_agg(jsonb_build_object('name', e.name, 'since', oc_tlabel(a.check_in, o.timezone),
-                    'kind', d.kind, 'late', d.late, 'no_location', a.in_noloc) order by a.check_in)
+                    'kind', d.kind, 'late', d.late, 'no_location', a.in_noloc, 'away', oc_away(a.in_dist_m)) order by a.check_in)
         from attendance a join employees e on e.id = a.employee_id
         cross join lateral oc_day_info(o.timezone, e.duty_start, e.duty_end, e.off_days, e.grace_minutes, a.check_in, null) d
        where a.org_id = o.id and a.status = 'in' and a.check_in > now() - make_interval(hours => o.max_shift_hours)), '[]'::jsonb),
