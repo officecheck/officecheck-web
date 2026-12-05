@@ -25,4 +25,6 @@ Staff can install the staff page on their phone: Android Chrome shows an **Insta
    select oc_create_org('client-code', 'Client Name', 'admin@client.com');
    ```
 3. The admin signs in at `admin.html`, sets the office location, adds staff with duty hours, and sets each PIN.
-4. Staff link: `https://<your-site>/?org=client-code`
+4. Staff link: `https://officecheck.zihadchowdhury.com/?org=client-code`
+
+Admin page: https://officecheck.zihadchowdhury.com/admin.html
