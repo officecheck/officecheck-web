@@ -28,3 +28,10 @@ Staff can install the staff page on their phone: Android Chrome shows an **Insta
 4. Staff link: `https://officecheck.zihadchowdhury.com/?org=client-code`
 
 Admin page: https://officecheck.zihadchowdhury.com/admin.html
+
+## Where it is hosted
+
+- **Main:** Hostinger, folder `domains/zihadchowdhury.com/public_html/officecheck` → https://officecheck.zihadchowdhury.com
+- **Copy:** GitHub Pages from this repository → https://officecheck.github.io/officecheck-web/
+
+Both use the same Supabase database. After changing the app, upload the changed files to the Hostinger folder as well.
