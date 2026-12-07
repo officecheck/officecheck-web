@@ -173,7 +173,13 @@ const sb = supabase.createClient(C.url, C.key, { auth: { persistSession: false }
 const params = new URLSearchParams(location.search);
 const store = { get(k){ try{return localStorage.getItem(k);}catch(e){return null;} }, set(k,v){ try{localStorage.setItem(k,v);}catch(e){} }, del(k){ try{localStorage.removeItem(k);}catch(e){} } };
 const sess = { get(k){ try{return sessionStorage.getItem(k);}catch(e){return null;} }, set(k,v){ try{sessionStorage.setItem(k,v);}catch(e){} }, del(k){ try{sessionStorage.removeItem(k);}catch(e){} } };
-let code = (params.get('org') || store.get('oc_org') || '').toLowerCase().trim();
+// Office code: from a clean link (/acme-dhaka, on hosts that support it), from ?org=, or remembered on this phone
+const CLEAN = !/github\.io$/.test(location.hostname);
+const pathCode = (location.pathname.match(/\/([a-z0-9][a-z0-9-]{2,39})\/?$/i) || [])[1];
+const fromPath = CLEAN && pathCode && !/^(index|admin)$/i.test(pathCode) ? pathCode.toLowerCase() : '';
+const APP_BASE = fromPath ? location.pathname.replace(/[^/]+\/?$/, '') : location.pathname.replace(/[^/]*$/, '');
+let code = (fromPath || params.get('org') || store.get('oc_org') || '').toLowerCase().trim();
+const showCode = c => history.replaceState(null, '', CLEAN ? APP_BASE + encodeURIComponent(c) : APP_BASE + '?org=' + encodeURIComponent(c));
 let ORG = null, EMP = null, PIN = null, STATE = null, busy = false, pending = null, task = '', detail = [];
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -209,7 +215,8 @@ async function boot() {
     ORG = await rpc('staff_org', { p_code: code });
   } catch (e) { $('boot').textContent = 'Cannot connect. Check your internet and reload.'; return; }
   if (!ORG.ok) { store.del('oc_org'); show('boot', false); show('codeCard', true); msg('codeMsg', ORG.error, 'err'); return; }
-  if (params.get('org') !== code) history.replaceState(null, '', '?org=' + encodeURIComponent(code));
+  if (fromPath !== code && params.get('org') !== code) showCode(code);
+  else if (CLEAN && !fromPath) showCode(code);   // turn an old ?org= link into a clean one
   store.set('oc_org', code);
   $('orgName').textContent = ORG.name; document.title = ORG.name + ' · OfficeCheck';
   $('emp').innerHTML = '<option value="">Select your name</option>' + ORG.employees.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');

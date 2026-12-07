@@ -1,0 +1,16 @@
+# OfficeCheck on Hostinger: clean office links, e.g. /acme-dhaka opens the staff app for that office
+Options -MultiViews
+RewriteEngine On
+RewriteBase /
+
+# /acme-dhaka/ -> /acme-dhaka
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^([a-z0-9][a-z0-9-]{2,39})/$ /$1 [R=301,L]
+
+# /acme-dhaka -> the staff app (real files and folders are served as usual)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^[a-z0-9][a-z0-9-]{2,39}$ index.html [L]
+
+# /admin -> admin page
+RewriteRule ^admin/?$ admin.html [L]

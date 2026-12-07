@@ -293,7 +293,7 @@ function renderStaff() {
   table('empTbl', [['Name'], ['Designation'], ['Duty'], ['Off days'], ['PIN'], ['']], DATA.employees.map(e =>
     `<tr style="${e.active ? '' : 'opacity:.55'}"><td>${esc(e.name)}${e.active ? '' : ' (inactive)'}</td><td>${esc(e.designation)}</td><td>${e.duty_start ? fmt(e.duty_start) + ' – ' + fmt(e.duty_end) : '<span class="muted">not set</span>'}</td><td>${e.off_days.map(d => DAYS[d]).join(', ')}</td><td>${e.locked ? '<span class="tag t-early">Locked</span>' : e.pin_set ? 'Set' : '<span class="tag t-late">Not set</span>'}</td><td><button class="ghost" data-edit="${e.id}">Edit</button></td></tr>`), 'Add your first staff member.');
   $('empTbl').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEmp(DATA.employees.find(e => e.id === b.dataset.edit)));
-  $('staffLink').textContent = new URL('./?org=' + ORG.code, location.href).href;
+  $('staffLink').textContent = new URL(/github\.io$/.test(location.hostname) ? './?org=' + ORG.code : './' + ORG.code, location.href).href;
 }
 $('copyLink').onclick = () => navigator.clipboard.writeText($('staffLink').textContent).then(() => { $('copyLink').textContent = 'Copied'; setTimeout(() => $('copyLink').textContent = 'Copy link', 1500); });
 $('e_off').innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" value="${i}">${d}</label>`).join('');
