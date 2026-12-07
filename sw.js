@@ -1,6 +1,6 @@
 // OfficeCheck service worker: lets the app open fast and install on the home screen.
 // It never stores attendance data; check-ins always go straight to the server.
-const CACHE = 'officecheck-v5';
+const CACHE = 'officecheck-v6';
 const SHELL = ['./', './index.html', './config.js', './manifest.json', './icons/icon-192.png', './icons/apple-touch-icon.png'];
 const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   const sameOrigin = url.origin === location.origin;
   if (!sameOrigin && !req.url.startsWith(CDN)) return;          // Supabase and everything else: straight to the network
-  if (sameOrigin && url.pathname.endsWith('/admin.html')) return; // admin page is not cached
+  if (sameOrigin && /\/admin(\.html)?\/?$/.test(url.pathname)) return; // admin page is not cached
   // Network first (so updates show at once), cached copy when offline
   e.respondWith(fetch(req).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
