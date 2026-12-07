@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
-<title>OfficeCheck</title>
+<meta name="theme-color" content="#0e4553">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<title>Attendance Tracker</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -15,12 +17,29 @@
 <style>
 :root{--bg:#f4f6f5;--card:#fff;--ink:#14201d;--muted:#5d6b67;--line:#dfe6e3;--brand:#0f766e;--brand2:#115e59;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--radius:14px}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
-header{background:var(--brand);color:#fff;padding:14px 16px calc(14px) 16px;padding-top:max(14px,env(safe-area-inset-top))}
-header .row{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:560px;margin:auto}
-header b{font-size:18px}
-header small{opacity:.85;display:block;font-size:13px}
-main{max-width:560px;margin:auto;padding:14px 14px 40px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Figtree',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+/* header band: title, greeting, quote of the day, and the name + PIN picker */
+.top{--band:#0e4553;background:var(--band);color:#fff;padding:18px 16px 40px;padding-top:max(18px,env(safe-area-inset-top))}
+.top .in{max-width:560px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.mark{flex:none;width:44px;height:44px;padding:9px;border-radius:12px;background:rgba(255,255,255,.14)}
+.brand>div{min-width:0;flex:1}
+.top h1{font-size:clamp(15px,4.6vw,22px);line-height:1.15;margin:0;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
+.brand p{margin:3px 0 0;font-size:14px;color:#b9d8de}
+@media (max-width:400px){.brand{gap:10px}.mark{width:36px;height:36px;padding:7px;border-radius:10px}}
+.quote{margin:0 0 14px;padding:8px 12px;border-left:3px solid #7fc3a4;background:rgba(255,255,255,.08);border-radius:6px;font-size:14px;font-style:italic;color:#e3f1f3}
+.top label{color:#b9d8de;font-weight:600;margin:0 0 5px}
+.top select{background:#fff;border-color:#fff;font-weight:600;min-height:48px;color:var(--ink)}
+.top select.filled{box-shadow:inset 4px 0 0 #1d8f5f}
+.top #pinBox label{margin-top:12px}
+.pinin{display:flex;gap:8px}
+.pinin input{flex:1;min-width:0;min-height:48px;letter-spacing:.3em;font-weight:700;background:#f5f9fa;border-color:#f5f9fa}
+.pinin input::placeholder{letter-spacing:.2em;color:#94a9b1}
+.pinin button{width:auto;min-width:72px;border:0;border-radius:9px;background:#fff;color:#0e4553;font-weight:800;padding:0 16px}
+.top .note{font-size:13px;color:#9cc7cf;margin:10px 0 0}
+.top .msg{margin-top:10px}
+.switch{display:inline-block;margin-top:2px;font-size:13px;color:#b9d8de;background:none;border:0;padding:0;width:auto;font-weight:500;text-decoration:underline;cursor:pointer}
+main{max-width:560px;margin:-24px auto 0;padding:0 14px 40px;position:relative}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
 h2{font-size:17px;margin:0 0 10px}
 label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
@@ -64,7 +83,25 @@ footer button{color:var(--brand);background:none;width:auto;padding:4px;font-wei
 </style>
 </head>
 <body>
-<header><div class="row"><div><b id="orgName">OfficeCheck</b><small id="who"></small></div><button id="signOut" class="link hidden">Switch user</button></div></header>
+<header class="top"><div class="in">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7h5"/></svg>
+    <div><h1 id="orgName">Attendance Tracker</h1><p id="who">Select your name to begin</p></div>
+  </div>
+  <p class="quote" id="quote" hidden></p>
+  <!-- sign in -->
+  <div id="signin" class="hidden">
+    <label for="emp">Employee</label>
+    <select id="emp"><option value="">Select your name</option></select>
+    <div id="pinBox" hidden>
+      <label for="pin">Your PIN</label>
+      <div class="pinin"><input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="6 digits"><button type="button" id="go">OK</button></div>
+    </div>
+    <div id="signMsg"></div>
+    <p class="note">No Google, Microsoft or email sign-in is used. Your admin gives you your PIN.</p>
+  </div>
+  <button type="button" id="signOut" class="switch hidden">Not you? Switch user</button>
+</div></header>
 <main>
   <div id="boot" class="card muted">Loading…</div>
 
@@ -87,18 +124,6 @@ footer button{color:var(--brand);background:none;width:auto;padding:4px;font-wei
     <div class="row2" style="margin-top:12px"><button class="ghost" id="installLater">Not now</button><button class="btn" id="installBtn">Install</button></div>
   </section>
 
-  <!-- sign in -->
-  <section id="signin" class="card hidden">
-    <h2>Sign in</h2>
-    <label for="emp">Your name</label>
-    <select id="emp"><option value="">Select your name</option></select>
-    <label for="pin">6-digit PIN</label>
-    <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]*">
-    <div style="height:12px"></div>
-    <button class="btn" id="go">Continue</button>
-    <div id="signMsg"></div>
-    <p class="muted">No Google, Microsoft or email sign-in is used. Your admin gives you your PIN.</p>
-  </section>
 
   <!-- main -->
   <section id="app" class="hidden">
@@ -218,14 +243,14 @@ async function boot() {
   if (fromPath !== code && params.get('org') !== code) showCode(code);
   else if (CLEAN && !fromPath) showCode(code);   // turn an old ?org= link into a clean one
   store.set('oc_org', code);
-  $('orgName').textContent = ORG.name; document.title = ORG.name + ' · OfficeCheck';
+  $('orgName').textContent = 'Attendance Tracker - ' + ORG.name; document.title = 'Attendance Tracker - ' + ORG.name;
   $('emp').innerHTML = '<option value="">Select your name</option>' + ORG.employees.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
   show('boot', false);
   if (!store.get('oc_privacy_ok')) show('privacy', true);
   const saved = store.get('oc_emp_' + code), sp = sess.get('oc_pin_' + code);
   if (saved && ORG.employees.some(e => e.id === saved)) $('emp').value = saved;
   if (saved && sp) { EMP = saved; PIN = sp; return loadState(); }
-  show('signin', true);
+  show('signin', true); greet(); $('pinBox').hidden = !$('emp').value;
 }
 
 $('codeGo').onclick = () => {
@@ -254,7 +279,74 @@ $('go').onclick = async () => {
   finally { $('go').disabled = false; }
 };
 
-$('signOut').onclick = () => { sess.del('oc_pin_' + code); EMP = PIN = null; show('app', false); show('signOut', false); $('who').textContent = ''; show('signin', true); };
+$('signOut').onclick = () => { sess.del('oc_pin_' + code); EMP = PIN = null; show('app', false); show('signOut', false); show('signin', true); greet(); };
+
+// ---- greeting and quote of the day (same quote all day for a person, a new one each day) ----
+const QUOTES = {
+  care: [
+    'Small steps every day add up to big recoveries.',
+    'Every patient you help today walks a little lighter tomorrow.',
+    'Consistency is the quiet secret behind every great therapist.',
+    "Your care today becomes someone's strength tomorrow.",
+    'Healing starts with showing up. Thank you for being here.',
+    'Patience is part of the treatment.',
+    'A kind word can be as powerful as any therapy.',
+    'Progress, not perfection, moves patients forward.',
+    'Being on time is a way of respecting everyone you serve.',
+    'Every movement you restore gives someone back a piece of their life.',
+    'Great care is built one careful session at a time.',
+    'Listen closely; patients often tell you what they need.',
+    'Your hands help people move; your kindness helps them heal.',
+    'Do the basics brilliantly, every single day.',
+    'Today is a fresh chance to make a difference.',
+    'Strong teams make strong recoveries.',
+    "Celebrate small wins, yours and your patients'.",
+    'Discipline today, confidence tomorrow.',
+    'The best therapy plan is the one followed with heart.',
+    'When you give your best, patients feel it.',
+    'Rest well, work well, care well.',
+    'Every home visit is a chance to bring hope through the door.',
+    'Learning something new each day keeps your care at its best.',
+    'Sincerity shows in the little things done on time.',
+    'Be the reason someone moves with less pain today.',
+    "Effort you can't see today shows up in results tomorrow.",
+    'A calm mind gives the most careful care.',
+    'Teamwork turns hard days into good days.',
+    'Your dedication is noticed. Keep going.',
+    'Make today count, one patient at a time.'
+  ],
+  work: [
+    'Small steps every day add up to big results.',
+    'Being on time is a way of respecting everyone you work with.',
+    'Do the basics brilliantly, every single day.',
+    'Today is a fresh chance to make a difference.',
+    'Strong teams are built one good day at a time.',
+    'Discipline today, confidence tomorrow.',
+    'Celebrate small wins, yours and your team\'s.',
+    'Progress, not perfection, moves us forward.',
+    'Sincerity shows in the little things done on time.',
+    "Effort you can't see today shows up in results tomorrow.",
+    'Teamwork turns hard days into good days.',
+    'Your dedication is noticed. Keep going.',
+    'Rest well, work well, do well.',
+    'Learning something new each day keeps your work at its best.',
+    'Make today count.'
+  ]
+};
+function quoteFor(name) {
+  const set = /physio|rehab|clinic|health|hospital|care|medical|vpc/i.test(ORG ? ORG.name + ' ' + code : '') ? QUOTES.care : QUOTES.work;
+  let day; try { day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date()); } catch (e) { day = new Date().toISOString().slice(0, 10); }
+  let n = 0; const key = day + '|' + name; for (let i = 0; i < key.length; i++) n = (n * 31 + key.charCodeAt(i)) >>> 0;
+  return set[n % set.length];
+}
+function greet(name) {
+  if (!name) { const o = $('emp').selectedOptions[0]; name = o && o.value ? o.text : ''; }
+  $('who').textContent = name ? 'Hello, ' + name : 'Select your name to begin';
+  $('quote').hidden = !name; if (name) $('quote').textContent = '\u201C' + quoteFor(name) + '\u201D';
+  $('emp').classList.toggle('filled', !!$('emp').value);
+  $('pinBox').hidden = !$('emp').value;
+}
+$('emp').addEventListener('change', () => { greet(); msg('signMsg', ''); if ($('emp').value) { $('pinBox').hidden = false; $('pin').focus(); } });
 
 async function loadState() {
   try {
@@ -280,7 +372,7 @@ function render(s) {
   STATE = s;
   if (first) setTimeout(offerInstall, 800);
   show('signin', false); show('app', true); show('signOut', true);
-  $('who').textContent = s.employee.name;
+  greet(s.employee.name);
   const inNow = s.office.status === 'in';
   $('dot').className = 'dot' + (inNow ? ' in' : '');
   $('statusText').textContent = inNow ? `In office since ${s.office.since}` : 'Not checked in';
